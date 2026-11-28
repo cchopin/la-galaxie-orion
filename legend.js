@@ -312,85 +312,85 @@ $('legBtn').onclick = () => {
   paintLegend(true);
 };
 /* légende de la carte web */
+const sv = inner => '<svg class="lgsvg" viewBox="0 0 40 28" aria-hidden="true">' + inner + '</svg>';
+const MAP_LEGEND = [
+  [
+    sv(
+      '<circle cx="20" cy="14" r="12" fill="#50beff" opacity=".2"/><circle cx="20" cy="14" r="5.5" fill="#50beff" stroke="#0b0d12" stroke-width="2"/>',
+    ),
+    'Capitale',
+    'Point cerclé, dans la couleur du statut.',
+  ],
+  [
+    sv(
+      '<circle cx="20" cy="14" r="12" fill="#5ae182" opacity=".2"/><circle cx="20" cy="14" r="4" fill="#5ae182"/>',
+    ),
+    'Colonie',
+    "Taille moyenne. Le halo montre la zone d'influence.",
+  ],
+  [sv('<circle cx="20" cy="14" r="2.8" fill="#9aa0b0"/>'), 'Système sans colonie', 'Petit point.'],
+  [
+    sv(
+      '<circle cx="10" cy="14" r="4" fill="#50beff"/><circle cx="22" cy="14" r="4" fill="#5ae182"/><circle cx="34" cy="14" r="4" fill="#ff4e42"/>',
+    ),
+    'Couleurs de statut',
+    'Bleu contrôlé, vert allié, gris neutre, rouge hostile.',
+  ],
+  [
+    sv(
+      '<circle cx="20" cy="14" r="4" fill="#9aa0b0" opacity=".4"/><text x="28" y="9" font-size="8" fill="#ff7a6a">96</text>',
+    ),
+    'Point pâle et chiffre',
+    "Le chiffre donne l'âge de l'information en cycles : gris, orange après 30, rouge après 60.",
+  ],
+  [
+    sv(
+      '<defs><pattern id="h2" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="#8a91a3" opacity=".5"/></pattern></defs><circle cx="20" cy="14" r="12" fill="url(#h2)"/>',
+    ),
+    'Hachures',
+    'Information de plus de 40 cycles.',
+  ],
+  [
+    sv(
+      '<line x1="2" y1="9" x2="38" y2="9" stroke="#4a5368" stroke-width="1.5"/><line x1="2" y1="19" x2="38" y2="19" stroke="#2c3346" stroke-width="1.5" stroke-dasharray="3 3"/>',
+    ),
+    'Routes',
+    'Trait plein entre deux systèmes connus, pointillé vers un système inconnu.',
+  ],
+  [
+    sv(
+      '<rect x="19" y="4" width="2" height="5" fill="#e6e8ee"/><circle cx="20" cy="15" r="4" fill="#9aa0b0"/>',
+    ),
+    'Trait blanc au-dessus',
+    'Balise de détection.',
+  ],
+  [
+    sv('<path d="M24 5l4 6h-8z" fill="#ff4e42"/><circle cx="18" cy="16" r="3" fill="#ff4e42"/>'),
+    'Triangle rouge',
+    'Repaire pirate.',
+  ],
+  [
+    sv(
+      '<circle cx="20" cy="14" r="10" fill="none" stroke="#ff4e42" stroke-width="1.5"/><circle cx="20" cy="14" r="4" fill="#50beff"/>',
+    ),
+    'Cercle rouge',
+    'Combat en cours.',
+  ],
+  [
+    sv(
+      '<circle cx="20" cy="14" r="9" fill="none" stroke="#e6e8ee"/><circle cx="20" cy="14" r="4" fill="#9aa0b0"/>',
+    ),
+    'Cercle blanc',
+    "Système sélectionné, sa fiche s'affiche sous la carte.",
+  ],
+  [
+    sv(
+      '<circle cx="8" cy="14" r="2.4" fill="#e8b450"/><circle cx="17" cy="14" r="2.4" fill="#78d2be"/><circle cx="26" cy="14" r="2.4" fill="#50beff"/><circle cx="35" cy="14" r="2.4" fill="#c9d6ea"/>',
+    ),
+    'Petits points',
+    "Unités de la Ligue : or extracteur, vert d'eau explorateur, bleu unité armée, blanc constructeur.",
+  ],
+];
 function mapLegendFull() {
-  const sv = inner => '<svg class="lgsvg" viewBox="0 0 40 28" aria-hidden="true">' + inner + '</svg>';
-  const I = [
-    [
-      sv(
-        '<circle cx="20" cy="14" r="12" fill="#50beff" opacity=".2"/><circle cx="20" cy="14" r="5.5" fill="#50beff" stroke="#0b0d12" stroke-width="2"/>',
-      ),
-      'Capitale',
-      'Point cerclé, dans la couleur du statut.',
-    ],
-    [
-      sv(
-        '<circle cx="20" cy="14" r="12" fill="#5ae182" opacity=".2"/><circle cx="20" cy="14" r="4" fill="#5ae182"/>',
-      ),
-      'Colonie',
-      "Taille moyenne. Le halo montre la zone d'influence.",
-    ],
-    [sv('<circle cx="20" cy="14" r="2.8" fill="#9aa0b0"/>'), 'Système sans colonie', 'Petit point.'],
-    [
-      sv(
-        '<circle cx="10" cy="14" r="4" fill="#50beff"/><circle cx="22" cy="14" r="4" fill="#5ae182"/><circle cx="34" cy="14" r="4" fill="#ff4e42"/>',
-      ),
-      'Couleurs de statut',
-      'Bleu contrôlé, vert allié, gris neutre, rouge hostile.',
-    ],
-    [
-      sv(
-        '<circle cx="20" cy="14" r="4" fill="#9aa0b0" opacity=".4"/><text x="28" y="9" font-size="8" fill="#ff7a6a">96</text>',
-      ),
-      'Point pâle et chiffre',
-      "Le chiffre donne l'âge de l'information en cycles : gris, orange après 30, rouge après 60.",
-    ],
-    [
-      sv(
-        '<defs><pattern id="h2" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="#8a91a3" opacity=".5"/></pattern></defs><circle cx="20" cy="14" r="12" fill="url(#h2)"/>',
-      ),
-      'Hachures',
-      'Information de plus de 40 cycles.',
-    ],
-    [
-      sv(
-        '<line x1="2" y1="9" x2="38" y2="9" stroke="#4a5368" stroke-width="1.5"/><line x1="2" y1="19" x2="38" y2="19" stroke="#2c3346" stroke-width="1.5" stroke-dasharray="3 3"/>',
-      ),
-      'Routes',
-      'Trait plein entre deux systèmes connus, pointillé vers un système inconnu.',
-    ],
-    [
-      sv(
-        '<rect x="19" y="4" width="2" height="5" fill="#e6e8ee"/><circle cx="20" cy="15" r="4" fill="#9aa0b0"/>',
-      ),
-      'Trait blanc au-dessus',
-      'Balise de détection.',
-    ],
-    [
-      sv('<path d="M24 5l4 6h-8z" fill="#ff4e42"/><circle cx="18" cy="16" r="3" fill="#ff4e42"/>'),
-      'Triangle rouge',
-      'Repaire pirate.',
-    ],
-    [
-      sv(
-        '<circle cx="20" cy="14" r="10" fill="none" stroke="#ff4e42" stroke-width="1.5"/><circle cx="20" cy="14" r="4" fill="#50beff"/>',
-      ),
-      'Cercle rouge',
-      'Combat en cours.',
-    ],
-    [
-      sv(
-        '<circle cx="20" cy="14" r="9" fill="none" stroke="#e6e8ee"/><circle cx="20" cy="14" r="4" fill="#9aa0b0"/>',
-      ),
-      'Cercle blanc',
-      "Système sélectionné, sa fiche s'affiche sous la carte.",
-    ],
-    [
-      sv(
-        '<circle cx="8" cy="14" r="2.4" fill="#e8b450"/><circle cx="17" cy="14" r="2.4" fill="#78d2be"/><circle cx="26" cy="14" r="2.4" fill="#50beff"/><circle cx="35" cy="14" r="2.4" fill="#c9d6ea"/>',
-      ),
-      'Petits points',
-      "Unités de la Ligue : or extracteur, vert d'eau explorateur, bleu unité armée, blanc constructeur.",
-    ],
-  ];
-  return '<div class="lgg map">' + I.map(x => item(...x)).join('') + '</div>';
+  return '<div class="lgg map">' + MAP_LEGEND.map(x => item(...x)).join('') + '</div>';
 }

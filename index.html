@@ -5939,21 +5939,22 @@ function setView(v) {
 }
 
 /* 1. carte globale */
-function vMap(dt) {
-  const p = P(),
-    I = p.intel;
+/* halo d'influence autour de chaque système connu, en damier quand l'information est ancienne */
+function mapHalos(p) {
+  const I = p.intel;
   for (let i = 0; i < W * H; i++) {
-    const [b, d] = PIX[i];
-    if (d > 4.3 || !I[b]) continue;
+    const [sysId, dist] = PIX[i];
+    if (dist > 4.3 || !I[sysId]) continue;
     const x = i % W,
       y = (i / W) | 0,
-      rel = relOf(p, b);
-    if (rel === 'hostile' && I[b].owner === null) continue;
-    const a = age(p, b),
-      f = fresh(a);
+      rel = relOf(p, sysId);
+    if (rel === 'hostile' && I[sysId].owner === null) continue;
+    const a = age(p, sysId);
     if (a > 40 && (x + y) & 1) continue;
-    px(x, y, RELC[rel], 0.17 * (1 - d / 5) * (0.35 + 0.65 * f));
+    px(x, y, RELC[rel], 0.17 * (1 - dist / 5) * (0.35 + 0.65 * fresh(a)));
   }
+}
+function mapLanes(I) {
   for (const [a, b] of G.lanes) {
     if (!I[a] || !I[b]) continue;
     const [x1, y1] = mp(G.sys[a]),
@@ -5962,35 +5963,35 @@ function vMap(dt) {
     for (let j = 1; j < n; j++)
       px(x1 + ((x2 - x1) * j) / n + 0.5, y1 + ((y2 - y1) * j) / n + 0.5, [90, 100, 150], 0.16);
   }
-  for (const s of G.sys) {
-    const o = I[s.id];
-    if (!o) continue;
-    const [x, y] = mp(s),
-      a = age(p, s.id),
-      f = fresh(a),
-      rel = relOf(p, s.id);
-    if (G.battle[s.id] > G.tick - 3 && a <= 2) {
-      const k = 0.5 + 0.5 * Math.sin(tt * 14);
-      px(x, y, [255, 150, 60], k);
-      px(x + 1, y, [255, 200, 120], k * 0.6);
-      px(x - 1, y, [255, 200, 120], k * 0.6);
-      continue;
-    }
-    const c = RELC[rel],
-      k = (0.5 + 0.5 * f) * (rel === 'hostile' && a <= 2 ? 0.6 + 0.4 * Math.sin(tt * 6) : 1);
-    px(x, y, c, k);
-    if (s.id === p.cap) {
-      px(x + 1, y, c, 0.5);
-      px(x, y + 1, c, 0.5);
-    }
-    if (o.rep) {
-      px(x, y - 1, [255, 60, 60], 0.5 + 0.5 * Math.sin(tt * 5));
-    }
+}
+/* un système : éclat orange s'il s'y déroule un combat vu en direct, sinon point de la couleur de son statut */
+function mapSystem(p, s) {
+  const obs = p.intel[s.id],
+    [x, y] = mp(s),
+    a = age(p, s.id),
+    rel = relOf(p, s.id);
+  if (G.battle[s.id] > G.tick - 3 && a <= 2) {
+    const k = 0.5 + 0.5 * Math.sin(tt * 14);
+    px(x, y, [255, 150, 60], k);
+    px(x + 1, y, [255, 200, 120], k * 0.6);
+    px(x - 1, y, [255, 200, 120], k * 0.6);
+    return;
   }
+  const c = RELC[rel],
+    pulse = rel === 'hostile' && a <= 2 ? 0.6 + 0.4 * Math.sin(tt * 6) : 1;
+  px(x, y, c, (0.5 + 0.5 * fresh(a)) * pulse);
+  if (s.id === p.cap) {
+    px(x + 1, y, c, 0.5);
+    px(x, y + 1, c, 0.5);
+  }
+  if (obs.rep) px(x, y - 1, [255, 60, 60], 0.5 + 0.5 * Math.sin(tt * 5));
+}
+/* unités de la Ligue en transit, puis unités hostiles vues en direct */
+function mapUnits(p) {
   for (const u of units(p)) {
-    const A = G.sys[u.loc],
-      B = u.path.length ? G.sys[u.path[0]] : A;
     if (!u.path.length) continue;
+    const A = G.sys[u.loc],
+      B = G.sys[u.path[0]];
     const x = ((A.x + (B.x - A.x) * u.prog) / 900) * (W - 1),
       y = ((A.y + (B.y - A.y) * u.prog) / 220) * (H - 1);
     px(
@@ -6005,40 +6006,54 @@ function vMap(dt) {
     const [x, y] = mp(G.sys[u.loc]);
     px(x + ((u.id % 3) - 1), y + 1 + (u.id % 2), [255, 70, 60], 0.7);
   }
-  if (navT > 0 && selSys != null) {
-    const [x, y] = mp(G.sys[selSys]),
-      k = 0.5 + 0.5 * Math.sin(tt * 8);
-    for (const [dx, dy] of [
-      [-2, 0],
-      [2, 0],
-      [0, -2],
-      [0, 2],
-      [-1, -1],
-      [1, 1],
-      [-1, 1],
-      [1, -1],
-    ])
-      px(x + dx, y + dy, [255, 255, 255], k * 0.9);
-    const nm = norm(G.sys[selSys].n),
-      a = age(p, selSys),
-      tg = ageLong(a),
-      lx = x > 36 ? 1 : W - smW(nm) - 1;
-    for (let yy = 0; yy < 6; yy++)
-      for (let xx = lx - 1; xx < lx + smW(nm) + 1; xx++) px(xx, yy, [0, 0, 0], 0.75);
-    txt(lx, 0, nm, [255, 255, 255]);
-    const tx = x > 36 ? 1 : W - smW(tg) - 1;
-    for (let yy = 10; yy < 16; yy++)
-      for (let xx = tx - 1; xx < tx + smW(tg) + 1; xx++) px(xx, yy, [0, 0, 0], 0.75);
-    txt(tx, 11, tg, ageCol(a));
-  }
+}
+/* petit texte sur fond sombre, calé à gauche ou à droite de la barre */
+function plate(text, left, yBox, yText, col) {
+  const x0 = left ? 1 : W - smW(text) - 1;
+  for (let yy = yBox; yy < yBox + 6; yy++)
+    for (let xx = x0 - 1; xx < x0 + smW(text) + 1; xx++) px(xx, yy, [0, 0, 0], 0.75);
+  txt(x0, yText, text, col);
+}
+const CROSS = [
+  [-2, 0],
+  [2, 0],
+  [0, -2],
+  [0, 2],
+  [-1, -1],
+  [1, 1],
+  [-1, 1],
+  [1, -1],
+];
+/* croix blanche sur le système sélectionné, son nom en haut et l'âge de l'information en bas */
+function mapSelection(p) {
+  const [x, y] = mp(G.sys[selSys]),
+    k = 0.5 + 0.5 * Math.sin(tt * 8);
+  for (const [dx, dy] of CROSS) px(x + dx, y + dy, [255, 255, 255], k * 0.9);
+  const a = age(p, selSys),
+    left = x > 36;
+  plate(norm(G.sys[selSys].n), left, 0, 0, [255, 255, 255]);
+  plate(ageLong(a), left, 10, 11, ageCol(a));
+}
+function vMap() {
+  const p = P();
+  mapHalos(p);
+  mapLanes(p.intel);
+  for (const s of G.sys) if (p.intel[s.id]) mapSystem(p, s);
+  mapUnits(p);
+  if (navT > 0 && selSys != null) mapSelection(p);
 }
 
 /* 2. zoom système */
-function siteIco(t, x, y, f, amt, max) {
-  const g = f;
-  switch (t) {
-    case 'ast':
-      for (const [dx, dy] of [
+const dots = (x, y, list, col, a) => {
+  for (const [dx, dy] of list) px(x + dx, y + dy, col, typeof a === 'function' ? a(dx) : a);
+};
+/* icône 5x5 de chaque type de site ; g est l'intensité */
+const SITE_DRAW = {
+  ast(x, y, g) {
+    dots(
+      x,
+      y,
+      [
         [0, 1],
         [2, 0],
         [1, 3],
@@ -6046,15 +6061,21 @@ function siteIco(t, x, y, f, amt, max) {
         [4, 4],
         [0, 4],
         [3, 0],
-      ])
-        px(x + dx, y + dy, [170, 170, 180], g);
-      break;
-    case 'gaz':
-      disc(x + 2, y + 2, 2.2, [255, 170, 80], g);
-      for (let i = 0; i < 5; i++) px(x + i, y + 2, [255, 210, 140], 0.5 * g);
-      break;
-    case 'cri':
-      for (const [dx, dy] of [
+      ],
+      [170, 170, 180],
+      g,
+    );
+  },
+  gaz(x, y, g) {
+    disc(x + 2, y + 2, 2.2, [255, 170, 80], g);
+    for (let i = 0; i < 5; i++) px(x + i, y + 2, [255, 210, 140], 0.5 * g);
+  },
+  cri(x, y, g) {
+    const twinkle = dx => g * (0.7 + 0.3 * Math.sin(tt * 3 + dx));
+    dots(
+      x,
+      y,
+      [
         [2, 0],
         [1, 1],
         [3, 1],
@@ -6064,45 +6085,58 @@ function siteIco(t, x, y, f, amt, max) {
         [3, 3],
         [2, 4],
         [2, 2],
-      ])
-        px(x + dx, y + dy, [120, 220, 255], g * (0.7 + 0.3 * Math.sin(tt * 3 + dx)));
-      break;
-    case 'mar':
-      for (let i = 0; i < 5; i++) {
-        px(x + i, y, [255, 210, 90], g);
-        px(x + i, y + 4, [255, 210, 90], g);
-        px(x, y + i, [255, 210, 90], g);
-        px(x + 4, y + i, [255, 210, 90], g);
-      }
-      px(x + 2, y + 2, [255, 255, 255], g);
-      break;
-    case 'epa':
-      for (const [dx, dy] of [
+      ],
+      [120, 220, 255],
+      twinkle,
+    );
+  },
+  mar(x, y, g) {
+    for (let i = 0; i < 5; i++) {
+      px(x + i, y, [255, 210, 90], g);
+      px(x + i, y + 4, [255, 210, 90], g);
+      px(x, y + i, [255, 210, 90], g);
+      px(x + 4, y + i, [255, 210, 90], g);
+    }
+    px(x + 2, y + 2, [255, 255, 255], g);
+  },
+  epa(x, y, g) {
+    dots(
+      x,
+      y,
+      [
         [0, 3],
         [1, 2],
         [2, 3],
         [3, 1],
         [4, 2],
         [2, 0],
-      ])
-        px(x + dx, y + dy, [150, 140, 130], g);
-      break;
-    case 'ano':
-      for (const [dx, dy] of [
+      ],
+      [150, 140, 130],
+      g,
+    );
+  },
+  ano(x, y, g) {
+    dots(
+      x,
+      y,
+      [
         [1, 0],
         [2, 0],
         [3, 0],
         [3, 1],
         [2, 2],
         [2, 4],
-      ])
-        px(x + dx, y + dy, [200, 130, 255], g * (0.6 + 0.4 * Math.sin(tt * 4)));
-      break;
-  }
-  if (max) {
-    const k = clamp(amt / max, 0, 1);
-    for (let i = 0; i < 5; i++) px(x + i, y + 6, i < Math.round(k * 5) ? [200, 210, 230] : [50, 55, 70], g);
-  }
+      ],
+      [200, 130, 255],
+      g * (0.6 + 0.4 * Math.sin(tt * 4)),
+    );
+  },
+};
+function siteIco(type, x, y, g, amt, max) {
+  if (SITE_DRAW[type]) SITE_DRAW[type](x, y, g);
+  if (!max) return;
+  const filled = Math.round(clamp(amt / max, 0, 1) * 5);
+  for (let i = 0; i < 5; i++) px(x + i, y + 6, i < filled ? [200, 210, 230] : [50, 55, 70], g);
 }
 let sysT = 0,
   sysLast = null;
@@ -6140,6 +6174,78 @@ function sysItems(p, id) {
   if (I.rep) it.push({ k: 'rep', x: W - 7, w: 5, lab: 'REPAIRE PIRATE' });
   return it;
 }
+/* tracé de chaque élément de la vue système ; c porte le contexte, al l'atténuation hors sélection */
+const SYS_DRAW = {
+  col(it, c, al) {
+    const owner = G.emp[c.I.owner],
+      rel = relOf(c.p, c.id);
+    disc(it.x + 3, 9, 3, owner.col, 1, (0.4 + 0.6 * c.f) * al);
+    for (let i = 0; i < Math.min(5, Math.round(c.I.def / 3)); i++) px(it.x + i + 1, 14, RELC[rel], c.f * al);
+  },
+  bal(it, c, al) {
+    const blink = (0.5 + 0.5 * Math.sin(tt * 6)) * al,
+      mast = [160, 170, 190];
+    px(it.x + 2, 6, [255, 255, 255], blink);
+    px(it.x + 2, 7, mast, al);
+    px(it.x + 2, 8, mast, al);
+    px(it.x + 1, 9, mast, al);
+    px(it.x + 3, 9, mast, al);
+  },
+  site(it, c, al) {
+    const mined = SITES[it.t].r,
+      real = c.s.sites.find(q => q.t === it.t);
+    siteIco(
+      it.t,
+      it.x,
+      7,
+      (0.35 + 0.65 * c.f) * al,
+      mined ? it.st.amt : 0,
+      mined ? (real ? real.max : it.st.amt) : 0,
+    );
+  },
+  rep(it, c, al) {
+    for (let i = 0; i < 5; i++) px(it.x + i, 8 + (i % 2), [255, 60, 60], (0.6 + 0.4 * Math.sin(tt * 5)) * al);
+  },
+  u(it, c, al) {
+    let x = 10;
+    for (const k in c.I.u) {
+      const col =
+        +k === 0 ? RELC.propre : hostile(0, +k) ? RELC.hostile : ally(0, +k) ? RELC.amical : RELC.neutre;
+      for (let i = 0; i < Math.min(c.I.u[k], 8); i++) {
+        px(x, 15, col, (0.4 + 0.6 * c.f) * al);
+        x += 2;
+      }
+      x += 2;
+    }
+  },
+};
+/* étoile à gauche ; en haut le nom et l'âge de l'information, ou le libellé de l'élément passé en revue */
+function sysHeader(s, a, cur) {
+  const starCol = STARS[s.star].c;
+  disc(1, 7, 6, starCol, 1.1, 0.95);
+  for (let r = 0; r < 3; r++) ring(1, 7, 8 + r * 0.6, starCol, 0.08);
+  if (cur) {
+    txt(10, 0, norm(cur.lab).slice(0, 15), [255, 215, 140]);
+    return;
+  }
+  const tag = ageTag(a),
+    room = Math.floor((W - 12 - smW(tag) - 3) / 4);
+  txt(W - smW(tag) - 1, 0, tag, ageCol(a));
+  txt(10, 0, norm(s.n).slice(0, room), [255, 255, 255]);
+}
+/* quatre coins blancs autour de l'élément passé en revue */
+function sysBrackets(it) {
+  const k = 0.6 + 0.4 * Math.sin(tt * 6);
+  px(it.x - 1, 6, [255, 255, 255], k);
+  px(it.x + it.w, 6, [255, 255, 255], k);
+  px(it.x - 1, 13, [255, 255, 255], k);
+  px(it.x + it.w, 13, [255, 255, 255], k);
+}
+/* hachures qui défilent sur une information de plus de 40 cycles */
+function staleHatch() {
+  for (let y = 0; y < H; y++)
+    for (let x = 9; x < W; x++) if (((x + y + Math.floor(tt * 2)) & 3) === 0) px(x, y, [0, 0, 0], 0.6);
+}
 function vSys(dt) {
   const p = P(),
     id = zoomSys != null ? zoomSys : p.cap,
@@ -6155,66 +6261,16 @@ function vSys(dt) {
     return;
   }
   const a = age(p, id),
-    f = fresh(a),
-    sc = STARS[s.star].c,
-    IT = sysItems(p, id),
-    n = IT.length + 1,
-    pg = Math.floor(sysT / 2.6) % n,
-    cur = pg ? IT[pg - 1] : null;
-  const dimA = k => (cur && cur !== k ? 0.3 : 1);
-  disc(1, 7, 6, sc, 1.1, 0.95);
-  for (let r = 0; r < 3; r++) ring(1, 7, 8 + r * 0.6, sc, 0.08);
-  const tg = ageTag(a),
-    room = Math.floor((W - 12 - smW(tg) - 3) / 4);
-  if (!cur) {
-    txt(W - smW(tg) - 1, 0, tg, ageCol(a));
-    txt(10, 0, norm(s.n).slice(0, room), [255, 255, 255]);
-  } else txt(10, 0, norm(cur.lab).slice(0, 15), [255, 215, 140]);
-  for (const it of IT) {
-    const al = dimA(it);
-    if (it.k === 'col') {
-      const o = G.emp[I.owner],
-        rel = relOf(p, id);
-      disc(it.x + 3, 9, 3, o.col, 1, (0.4 + 0.6 * f) * al);
-      for (let i = 0; i < Math.min(5, Math.round(I.def / 3)); i++) px(it.x + i + 1, 14, RELC[rel], f * al);
-    } else if (it.k === 'bal') {
-      const k = (0.5 + 0.5 * Math.sin(tt * 6)) * al;
-      px(it.x + 2, 6, [255, 255, 255], k);
-      px(it.x + 2, 7, [160, 170, 190], al);
-      px(it.x + 2, 8, [160, 170, 190], al);
-      px(it.x + 1, 9, [160, 170, 190], al);
-      px(it.x + 3, 9, [160, 170, 190], al);
-    } else if (it.k === 'site') {
-      const d = SITES[it.t],
-        m = s.sites.find(q => q.t === it.t);
-      siteIco(it.t, it.x, 7, (0.35 + 0.65 * f) * al, d.r ? it.st.amt : 0, d.r ? (m ? m.max : it.st.amt) : 0);
-    } else if (it.k === 'rep') {
-      for (let i = 0; i < 5; i++)
-        px(it.x + i, 8 + (i % 2), [255, 60, 60], (0.6 + 0.4 * Math.sin(tt * 5)) * al);
-    } else if (it.k === 'u') {
-      let ux = 10;
-      for (const k in I.u) {
-        const c =
-          +k === 0 ? RELC.propre : hostile(0, +k) ? RELC.hostile : ally(0, +k) ? RELC.amical : RELC.neutre;
-        for (let i = 0; i < Math.min(I.u[k], 8); i++) {
-          px(ux, 15, c, (0.4 + 0.6 * f) * al);
-          ux += 2;
-        }
-        ux += 2;
-      }
-    }
-    if (cur === it && it.k !== 'u') {
-      const k = 0.6 + 0.4 * Math.sin(tt * 6);
-      px(it.x - 1, 6, [255, 255, 255], k);
-      px(it.x + it.w, 6, [255, 255, 255], k);
-      px(it.x - 1, 13, [255, 255, 255], k);
-      px(it.x + it.w, 13, [255, 255, 255], k);
-    }
+    items = sysItems(p, id),
+    step = Math.floor(sysT / 2.6) % (items.length + 1),
+    cur = step ? items[step - 1] : null,
+    ctx = { p, id, s, I, f: fresh(a) };
+  sysHeader(s, a, cur);
+  for (const it of items) {
+    SYS_DRAW[it.k](it, ctx, cur && cur !== it ? 0.3 : 1);
+    if (cur === it && it.k !== 'u') sysBrackets(it);
   }
-  if (a > 40)
-    for (let yy = 0; yy < H; yy++)
-      for (let xx = 9; xx < W; xx++)
-        if (((xx + yy + Math.floor(tt * 2)) & 3) === 0) px(xx, yy, [0, 0, 0], 0.6);
+  if (a > 40) staleHatch();
 }
 /* 3. notifications */
 const NK = {
@@ -6341,12 +6397,19 @@ function vTroops() {
 
 /* 5. ressources */
 const RNM = { metal: 'METAL', energie: 'ENERGIE', cristaux: 'CRISTAUX', credits: 'CREDITS' };
+/* solde par cycle : texte et couleur */
+function flowTag(net) {
+  const abs = Math.abs(net);
+  if (abs < 0.05) return ['0/C', [150, 155, 170]];
+  const value = abs < 10 ? (Math.round(abs * 10) / 10).toString().replace('.', ',') : Math.round(abs);
+  return [(net >= 0 ? '+' : '-') + value + '/C', net >= 0 ? [110, 230, 140] : [255, 100, 80]];
+}
 function vRes() {
   const p = P(),
     r = RES[Math.floor(viewT / 2.6) % 4],
     c = RC[r],
-    F = (p.fl || {})[r] || {},
-    net = Object.values(F).reduce((a, b) => a + b, 0),
+    flows = (p.fl || {})[r] || {},
+    net = Object.values(flows).reduce((a, b) => a + b, 0),
     cap = stockCap(p, r),
     full = p.res[r] >= cap - 1;
   for (let y = 0; y < H; y++) {
@@ -6354,23 +6417,24 @@ function vRes() {
     px(1, y, c, 0.5);
   }
   txt(4, 0, RNM[r], c);
-  const z = Math.abs(net) < 0.05,
-    ns = z
-      ? '0/C'
-      : (net >= 0 ? '+' : '-') +
-        (Math.abs(net) < 10
-          ? (Math.round(Math.abs(net) * 10) / 10).toString().replace('.', ',')
-          : Math.round(Math.abs(net))) +
-        '/C';
-  txt(W - smW(ns) - 1, 0, ns, z ? [150, 155, 170] : net >= 0 ? [110, 230, 140] : [255, 100, 80]);
-  const v = fmtS(p.res[r]);
-  const xe = big(4, 8, v, full ? [255, 190, 80] : [245, 246, 252], full ? 0.7 + 0.3 * Math.sin(tt * 4) : 1);
+  const [tag, tagCol] = flowTag(net);
+  txt(W - smW(tag) - 1, 0, tag, tagCol);
+  const xe = big(
+    4,
+    8,
+    fmtS(p.res[r]),
+    full ? [255, 190, 80] : [245, 246, 252],
+    full ? 0.7 + 0.3 * Math.sin(tt * 4) : 1,
+  );
   txt(xe + 1, 10, '/' + fmtS(cap), [120, 125, 145]);
   if (full) txt(W - smW('PLEIN') - 1, 10, 'PLEIN', [255, 190, 80]);
-  const k = Math.round(clamp(p.res[r] / cap, 0, 1) * (W - 5));
-  for (let x = 4; x < W - 1; x++) px(x, 6, x - 4 < k ? c : [40, 44, 56], x - 4 < k ? 0.8 : 1);
-  const i = RES.indexOf(r);
-  for (let j = 0; j < 4; j++) px(4 + j * 3, 15, j === i ? [255, 255, 255] : [60, 64, 80]);
+  const filled = Math.round(clamp(p.res[r] / cap, 0, 1) * (W - 5));
+  for (let x = 4; x < W - 1; x++) {
+    const on = x - 4 < filled;
+    px(x, 6, on ? c : [40, 44, 56], on ? 0.8 : 1);
+  }
+  const index = RES.indexOf(r);
+  for (let j = 0; j < 4; j++) px(4 + j * 3, 15, j === index ? [255, 255, 255] : [60, 64, 80]);
 }
 /* décisions */
 function decActive() {
@@ -6386,73 +6450,85 @@ function decActive() {
 let decTouch = 0,
   decT = 0,
   decShown = null;
+const DEC_AMBER = [255, 122, 89];
+/* cadre commun : barre orange, blason ou icône, nombre de décisions en attente, cycles restants.
+   Renvoie le nombre de caractères disponibles sur la ligne du haut */
+function decFrame(d, pulse) {
+  for (let y = 0; y < H; y++) px(0, y, DEC_AMBER, pulse);
+  for (let x = 1; x < 9; x++) for (let y = 0; y < H; y++) px(x, y, [40, 14, 8], 0.9);
+  if (d.em != null && G.emp[d.em]) emb(G.emp[d.em], 2, 2, 1);
+  else icon(d.ic || 'alerte', 1, 1, [255, 150, 110]);
+  if (G.dec.length > 1) txt(3, 10, '' + Math.min(9, G.dec.length), [255, 150, 110]);
+  const tag = d.ttl + 'C';
+  txt(W - smW(tag) - 1, 0, tag, [255, 150, 110]);
+  for (let x = 10; x < W; x++) px(x, 6, DEC_AMBER, 0.2);
+  return Math.floor((W - 12 - smW(tag) - 3) / 4);
+}
+/* durée d'affichage d'une fiche : plus longue quand la valeur doit défiler */
+const cardDuration = card => {
+  const w = bigW(norm(card[1]));
+  return w <= 61 ? 2.3 : 1 + (w - 57) / 14 + 1.2;
+};
+/* fiches de contexte, l'une après l'autre : intitulé en petit, valeur en grand */
+function decContext(cards, durations, elapsed, room) {
+  let t = elapsed,
+    i = 0;
+  while (i < durations.length - 1 && t > durations[i]) {
+    t -= durations[i];
+    i++;
+  }
+  const [label, raw] = cards[i],
+    value = norm(raw),
+    w = bigW(value),
+    fits = w <= 61;
+  txt(10, 0, norm(label).slice(0, room), i === 0 ? DEC_AMBER : [255, 190, 160]);
+  const scroll = fits ? 0 : Math.min(w - 57, Math.max(0, (t - 1) * 14));
+  CL = 10;
+  big(
+    (fits ? 10 + Math.floor((61 - w) / 2) : 10) - Math.round(scroll),
+    8,
+    value,
+    i === 0 ? [255, 255, 255] : [255, 236, 220],
+    clamp(t / 0.2, 0, 1),
+  );
+  CL = 0;
+  for (let j = 0; j < cards.length; j++) px(10 + j * 2, 15, j === i ? DEC_AMBER : [90, 45, 35]);
+}
+/* question et option sélectionnée entre deux chevrons, points des options, temps restant */
+function decQuestion(d, room, pulse) {
+  txt(10, 0, norm(d.q || d.sh).slice(0, room), [255, 255, 255]);
+  const option = norm(d.so[decSel] || ''),
+    w = bigW(option),
+    x0 = 10 + Math.round((61 - w) / 2);
+  big(x0, 8, option, [255, 255, 255]);
+  if (d.so.length > 1) {
+    big(x0 - 8, 8, '<', DEC_AMBER, pulse);
+    big(x0 + w + 3, 8, '>', DEC_AMBER, pulse);
+  }
+  const n = d.so.length,
+    dotsX = 10 + Math.round((61 - (n * 3 - 1)) / 2);
+  for (let i = 0; i < n; i++) {
+    const col = i === decSel ? [255, 255, 255] : [110, 60, 50];
+    px(dotsX + i * 3, 15, col);
+    px(dotsX + i * 3 + 1, 15, col);
+  }
+  const left = clamp(d.ttl / 30, 0, 1);
+  for (let x = 10; x < 10 + Math.round(12 * left); x++) px(x, 15, DEC_AMBER, 0.5);
+}
 function vDec(d, dt) {
-  const f = 0.55 + 0.45 * Math.sin(tt * 5),
-    am = [255, 122, 89];
+  const pulse = 0.55 + 0.45 * Math.sin(tt * 5);
   if (decShown !== d.id) {
     decShown = d.id;
     decT = 0;
   }
   decT += dt;
-  for (let y = 0; y < H; y++) px(0, y, am, f);
-  for (let x = 1; x < 9; x++) for (let y = 0; y < H; y++) px(x, y, [40, 14, 8], 0.9);
-  if (d.em != null && G.emp[d.em]) emb(G.emp[d.em], 2, 2, 1);
-  else icon(d.ic || 'alerte', 1, 1, [255, 150, 110]);
-  if (G.dec.length > 1) txt(3, 10, '' + Math.min(9, G.dec.length), [255, 150, 110]);
-  const ck = d.ck || [['DECISION', d.sh]],
-    cd = ck.map(c => {
-      const w = bigW(norm(c[1]));
-      return w <= 61 ? 2.3 : 1 + (w - 57) / 14 + 1.2;
-    }),
-    ctxDur = cd.reduce((a, b) => a + b, 0),
-    cyc = ctxDur + 5,
-    ph = decTouch > tt ? 1 : decT % cyc < ctxDur ? 0 : 1;
-  const tg = d.ttl + 'C';
-  txt(W - smW(tg) - 1, 0, tg, [255, 150, 110]);
-  const room = Math.floor((W - 12 - smW(tg) - 3) / 4);
-  for (let x = 10; x < W; x++) px(x, 6, am, 0.2);
-  if (ph === 0) {
-    let pt = decT % cyc,
-      i = 0;
-    while (i < cd.length - 1 && pt > cd[i]) {
-      pt -= cd[i];
-      i++;
-    }
-    const [lb, vl] = ck[i],
-      v = norm(vl),
-      w = bigW(v),
-      k = clamp(pt / 0.2, 0, 1);
-    txt(10, 0, norm(lb).slice(0, room), i === 0 ? am : [255, 190, 160]);
-    const off = w <= 61 ? 0 : Math.min(w - 57, Math.max(0, (pt - 1) * 14));
-    CL = 10;
-    big(
-      (w <= 61 ? 10 + Math.floor((61 - w) / 2) : 10) - Math.round(off),
-      8,
-      v,
-      i === 0 ? [255, 255, 255] : [255, 236, 220],
-      k,
-    );
-    CL = 0;
-    for (let j = 0; j < ck.length; j++) px(10 + j * 2, 15, j === i ? am : [90, 45, 35]);
-  } else {
-    txt(10, 0, norm(d.q || d.sh).slice(0, room), [255, 255, 255]);
-    const o = norm(d.so[decSel] || ''),
-      ow = bigW(o),
-      cx = 10 + Math.round((61 - ow) / 2);
-    big(cx, 8, o, [255, 255, 255]);
-    if (d.so.length > 1) {
-      big(cx - 8, 8, '<', am, f);
-      big(cx + ow + 3, 8, '>', am, f);
-    }
-    const n = d.so.length,
-      dx = 10 + Math.round((61 - (n * 3 - 1)) / 2);
-    for (let i = 0; i < n; i++) {
-      px(dx + i * 3, 15, i === decSel ? [255, 255, 255] : [110, 60, 50]);
-      px(dx + i * 3 + 1, 15, i === decSel ? [255, 255, 255] : [110, 60, 50]);
-    }
-    const k = clamp(d.ttl / 30, 0, 1);
-    for (let x = 10; x < 10 + Math.round(12 * k); x++) px(x, 15, am, 0.5);
-  }
+  const room = decFrame(d, pulse),
+    cards = d.ck || [['DECISION', d.sh]],
+    durations = cards.map(cardDuration),
+    contextTime = durations.reduce((a, b) => a + b, 0),
+    elapsed = decT % (contextTime + 5);
+  if (decTouch > tt || elapsed >= contextTime) decQuestion(d, room, pulse);
+  else decContext(cards, durations, elapsed, room);
 }
 
 /* alertes en direct : nouvelle notification importante */
@@ -6479,98 +6555,110 @@ function seeLogs() {
   }
 }
 let gap = 0;
+/* titre du carton d'une alerte importante : premier motif reconnu dans le message */
+const ALERT_TITLES = [
+  [/Objectif/, 'OBJECTIF'],
+  [/Alerte :/, 'ALERTE'],
+  [/Porte stellaire/, 'PORTE'],
+  [/guerre/, 'GUERRE'],
+  [/s'empare/, 'CONQUETE'],
+  [/colonie/, 'COLONIE'],
+  [/Victoire/, 'VICTOIRE'],
+  [/repaire/, 'REPAIRE'],
+  [/anéanti/, 'CHUTE'],
+];
+const alertTitle = m => (ALERT_TITLES.find(([re]) => re.test(m)) || [null, 'ALERTE'])[1];
 function vAlert(c, dt) {
   c.t += dt;
-  if (c.big && c.t < 2) {
-    const k = c.t / 2,
-      col = (NK[c.l.k] || NK.evt)[1];
-    stars(4, 1, dt);
-    const w = Math.round(W * Math.min(1, k * 1.6));
-    for (let x = 0; x < w; x++) {
-      px(x, 7, col, 0.8);
-      px(x, 8, col, 0.5);
-    }
-    const ttl = /Objectif/.test(c.l.m)
-      ? 'OBJECTIF'
-      : /Alerte :/.test(c.l.m)
-        ? 'ALERTE'
-        : /Porte stellaire/.test(c.l.m)
-          ? 'PORTE'
-          : /guerre/.test(c.l.m)
-            ? 'GUERRE'
-            : /s'empare/.test(c.l.m)
-              ? 'CONQUETE'
-              : /colonie/.test(c.l.m)
-                ? 'COLONIE'
-                : /Victoire/.test(c.l.m)
-                  ? 'VICTOIRE'
-                  : /repaire/.test(c.l.m)
-                    ? 'REPAIRE'
-                    : /anéanti/.test(c.l.m)
-                      ? 'CHUTE'
-                      : 'ALERTE';
-    if (k > 0.35) big(Math.round((W - bigW(ttl)) / 2), 4, ttl, [255, 255, 255], clamp((k - 0.35) * 3, 0, 1));
+  if (!c.big || c.t >= 2) {
+    drawNotif(c.l, c.big ? c.t - 2 : c.t, null);
     return;
   }
-  drawNotif(c.l, c.big ? c.t - 2 : c.t, null);
+  const k = c.t / 2,
+    col = (NK[c.l.k] || NK.evt)[1];
+  stars(4, 1, dt);
+  const w = Math.round(W * Math.min(1, k * 1.6));
+  for (let x = 0; x < w; x++) {
+    px(x, 7, col, 0.8);
+    px(x, 8, col, 0.5);
+  }
+  const title = alertTitle(c.l.m);
+  if (k > 0.35)
+    big(Math.round((W - bigW(title)) / 2), 4, title, [255, 255, 255], clamp((k - 0.35) * 3, 0, 1));
 }
 
-function barFrame(dt) {
-  tt += dt;
-  buf.fill(0);
-  seeLogs();
-  if (navT > 0) navT -= dt;
-  if (gap > 0) gap -= dt;
-  if (!cine && notifQ.length && gap <= 0) cine = { ...notifQ.shift(), t: 0 };
-  const D = decActive();
-  let lab;
-  if (tutOn) {
-    lab = tutDraw(dt);
-  } else if (cine) {
-    vAlert(cine, dt);
-    if (cine.t > (cine.big ? 2 : 0) + notifDur(cine.l)) {
-      cine = null;
-      gap = 4;
-    }
-    lab = 'Alerte : ' + (cine ? cine.l.m : '');
-  } else if (G.winner) {
-    const me = G.winner.e === 0;
-    stars(me ? 5 : 1.5, 1, dt);
-    const s = me ? 'VICTOIRE' : 'DEFAITE',
-      col = me ? [90, 225, 130] : [255, 90, 80];
-    big(Math.floor((W - s.length * 6) / 2), 1, s, col, 0.75 + 0.25 * Math.sin(tt * 3));
-    const k = Math.floor(tt / 3) % 2,
-      s2 = k ? 'CLIC : SUIVANTE' : norm8(G.winner.k) + ' C' + G.winner.t;
-    txt(Math.floor((W - s2.length * 4) / 2), 10, s2, [200, 215, 255], 0.9);
-    lab =
-      (me ? 'Victoire' : 'Défaite') + ' : ' + G.winner.k.toLowerCase() + '. Clic pour la galaxie suivante.';
-  } else if (D) {
-    vDec(D, dt);
-    lab = 'Décision : ' + D.title;
-  } else {
-    viewT += dt;
-    [vMap, vSys, vNotif, vTroops, vRes][view](dt);
-    if (navT <= 0 && viewT > VDUR[view]) {
-      if (view === 1) zoomSys = pickZoom();
-      setView(view + 1);
-      if (view === 1) zoomSys = pickZoom();
-    }
-    lab =
+/* alerte en cours : elle se ferme seule, puis laisse 4 secondes aux vues */
+function cineScene(dt) {
+  vAlert(cine, dt);
+  if (cine.t > (cine.big ? 2 : 0) + notifDur(cine.l)) {
+    cine = null;
+    gap = 4;
+  }
+  return 'Alerte : ' + (cine ? cine.l.m : '');
+}
+function endScene(dt) {
+  const won = G.winner.e === 0;
+  stars(won ? 5 : 1.5, 1, dt);
+  const title = won ? 'VICTOIRE' : 'DEFAITE';
+  big(
+    Math.floor((W - title.length * 6) / 2),
+    1,
+    title,
+    won ? [90, 225, 130] : [255, 90, 80],
+    0.75 + 0.25 * Math.sin(tt * 3),
+  );
+  const sub = Math.floor(tt / 3) % 2 ? 'CLIC : SUIVANTE' : norm8(G.winner.k) + ' C' + G.winner.t;
+  txt(Math.floor((W - sub.length * 4) / 2), 10, sub, [200, 215, 255], 0.9);
+  return (
+    (won ? 'Victoire' : 'Défaite') + ' : ' + G.winner.k.toLowerCase() + '. Clic pour la galaxie suivante.'
+  );
+}
+/* repères permanents : ligne rouge en guerre, carré orange quand une décision attend */
+function viewMarkers() {
+  if (majors().some(o => hostile(0, o.id)))
+    for (let x = 0; x < W; x++) px(x, 0, [255, 60, 50], 0.14 + 0.1 * Math.sin(tt * 3 + x * 0.15));
+  if (G.dec.length && Math.sin(tt * 6) > 0)
+    for (const [dx, dy] of [
+      [2, 2],
+      [1, 2],
+      [2, 1],
+      [1, 1],
+    ])
+      px(W - dx, H - dy, DEC_AMBER);
+}
+/* rotation des cinq vues, suspendue pendant la navigation */
+function viewScene(dt) {
+  viewT += dt;
+  [vMap, vSys, vNotif, vTroops, vRes][view](dt);
+  if (navT <= 0 && viewT > VDUR[view]) {
+    if (view === 1) zoomSys = pickZoom();
+    setView(view + 1);
+    if (view === 1) zoomSys = pickZoom();
+  }
+  const navigating = navT > 0,
+    label =
       'Vue : ' +
       VIEWS[view] +
       (view === 1 ? ' · ' + G.sys[zoomSys != null ? zoomSys : P().cap].n : '') +
-      (navT > 0 && view === 0 && selSys != null ? ' · sélection ' + G.sys[selSys].n : '') +
-      (navT > 0 ? ' (navigation)' : '');
-    if (majors().some(o => hostile(0, o.id))) {
-      for (let x = 0; x < W; x++) px(x, 0, [255, 60, 50], 0.14 + 0.1 * Math.sin(tt * 3 + x * 0.15));
-    }
-    if (G.dec.length && Math.sin(tt * 6) > 0) {
-      px(W - 2, H - 2, [255, 122, 89]);
-      px(W - 1, H - 2, [255, 122, 89]);
-      px(W - 2, H - 1, [255, 122, 89]);
-      px(W - 1, H - 1, [255, 122, 89]);
-    }
+      (navigating && view === 0 && selSys != null ? ' · sélection ' + G.sys[selSys].n : '') +
+      (navigating ? ' (navigation)' : '');
+  viewMarkers();
+  return label;
+}
+/* choisit et dessine l'écran du moment ; renvoie son libellé pour la page */
+function barScene(dt) {
+  const decision = decActive();
+  if (tutOn) return tutDraw(dt);
+  if (cine) return cineScene(dt);
+  if (G.winner) return endScene(dt);
+  if (decision) {
+    vDec(decision, dt);
+    return 'Décision : ' + decision.title;
   }
+  return viewScene(dt);
+}
+/* recopie le tampon sur le canevas : un carré par LED, puis un léger halo */
+function blit() {
   bc.fillStyle = '#050506';
   bc.fillRect(0, 0, bar.width, bar.height);
   for (let y = 0; y < H; y++)
@@ -6590,15 +6678,27 @@ function barFrame(dt) {
     bc.drawImage(bar, 0, 0);
     bc.restore();
   } catch (e) {}
-  if ($('vname').textContent !== lab) $('vname').textContent = lab;
+}
+function barStatus(label) {
+  if ($('vname').textContent !== label) $('vname').textContent = label;
   paintLegend();
-  const pill = G.dec.length
-    ? G.dec.length + ' décision' + (G.dec.length > 1 ? 's' : '') + ' en attente sur la barre'
-    : '';
+  const n = G.dec.length,
+    pill = n ? n + ' décision' + (n > 1 ? 's' : '') + ' en attente sur la barre' : '';
   if ($('decPill').textContent !== pill) {
     $('decPill').textContent = pill;
     $('decPill').hidden = !pill;
   }
+}
+function barFrame(dt) {
+  tt += dt;
+  buf.fill(0);
+  seeLogs();
+  if (navT > 0) navT -= dt;
+  if (gap > 0) gap -= dt;
+  if (!cine && notifQ.length && gap <= 0) cine = { ...notifQ.shift(), t: 0 };
+  const label = barScene(dt);
+  blit();
+  barStatus(label);
 }
 function pickZoom() {
   const p = P();
@@ -7035,87 +7135,87 @@ $('legBtn').onclick = () => {
   paintLegend(true);
 };
 /* légende de la carte web */
+const sv = inner => '<svg class="lgsvg" viewBox="0 0 40 28" aria-hidden="true">' + inner + '</svg>';
+const MAP_LEGEND = [
+  [
+    sv(
+      '<circle cx="20" cy="14" r="12" fill="#50beff" opacity=".2"/><circle cx="20" cy="14" r="5.5" fill="#50beff" stroke="#0b0d12" stroke-width="2"/>',
+    ),
+    'Capitale',
+    'Point cerclé, dans la couleur du statut.',
+  ],
+  [
+    sv(
+      '<circle cx="20" cy="14" r="12" fill="#5ae182" opacity=".2"/><circle cx="20" cy="14" r="4" fill="#5ae182"/>',
+    ),
+    'Colonie',
+    "Taille moyenne. Le halo montre la zone d'influence.",
+  ],
+  [sv('<circle cx="20" cy="14" r="2.8" fill="#9aa0b0"/>'), 'Système sans colonie', 'Petit point.'],
+  [
+    sv(
+      '<circle cx="10" cy="14" r="4" fill="#50beff"/><circle cx="22" cy="14" r="4" fill="#5ae182"/><circle cx="34" cy="14" r="4" fill="#ff4e42"/>',
+    ),
+    'Couleurs de statut',
+    'Bleu contrôlé, vert allié, gris neutre, rouge hostile.',
+  ],
+  [
+    sv(
+      '<circle cx="20" cy="14" r="4" fill="#9aa0b0" opacity=".4"/><text x="28" y="9" font-size="8" fill="#ff7a6a">96</text>',
+    ),
+    'Point pâle et chiffre',
+    "Le chiffre donne l'âge de l'information en cycles : gris, orange après 30, rouge après 60.",
+  ],
+  [
+    sv(
+      '<defs><pattern id="h2" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="#8a91a3" opacity=".5"/></pattern></defs><circle cx="20" cy="14" r="12" fill="url(#h2)"/>',
+    ),
+    'Hachures',
+    'Information de plus de 40 cycles.',
+  ],
+  [
+    sv(
+      '<line x1="2" y1="9" x2="38" y2="9" stroke="#4a5368" stroke-width="1.5"/><line x1="2" y1="19" x2="38" y2="19" stroke="#2c3346" stroke-width="1.5" stroke-dasharray="3 3"/>',
+    ),
+    'Routes',
+    'Trait plein entre deux systèmes connus, pointillé vers un système inconnu.',
+  ],
+  [
+    sv(
+      '<rect x="19" y="4" width="2" height="5" fill="#e6e8ee"/><circle cx="20" cy="15" r="4" fill="#9aa0b0"/>',
+    ),
+    'Trait blanc au-dessus',
+    'Balise de détection.',
+  ],
+  [
+    sv('<path d="M24 5l4 6h-8z" fill="#ff4e42"/><circle cx="18" cy="16" r="3" fill="#ff4e42"/>'),
+    'Triangle rouge',
+    'Repaire pirate.',
+  ],
+  [
+    sv(
+      '<circle cx="20" cy="14" r="10" fill="none" stroke="#ff4e42" stroke-width="1.5"/><circle cx="20" cy="14" r="4" fill="#50beff"/>',
+    ),
+    'Cercle rouge',
+    'Combat en cours.',
+  ],
+  [
+    sv(
+      '<circle cx="20" cy="14" r="9" fill="none" stroke="#e6e8ee"/><circle cx="20" cy="14" r="4" fill="#9aa0b0"/>',
+    ),
+    'Cercle blanc',
+    "Système sélectionné, sa fiche s'affiche sous la carte.",
+  ],
+  [
+    sv(
+      '<circle cx="8" cy="14" r="2.4" fill="#e8b450"/><circle cx="17" cy="14" r="2.4" fill="#78d2be"/><circle cx="26" cy="14" r="2.4" fill="#50beff"/><circle cx="35" cy="14" r="2.4" fill="#c9d6ea"/>',
+    ),
+    'Petits points',
+    "Unités de la Ligue : or extracteur, vert d'eau explorateur, bleu unité armée, blanc constructeur.",
+  ],
+];
 function mapLegendFull() {
-  const sv = inner => '<svg class="lgsvg" viewBox="0 0 40 28" aria-hidden="true">' + inner + '</svg>';
-  const I = [
-    [
-      sv(
-        '<circle cx="20" cy="14" r="12" fill="#50beff" opacity=".2"/><circle cx="20" cy="14" r="5.5" fill="#50beff" stroke="#0b0d12" stroke-width="2"/>',
-      ),
-      'Capitale',
-      'Point cerclé, dans la couleur du statut.',
-    ],
-    [
-      sv(
-        '<circle cx="20" cy="14" r="12" fill="#5ae182" opacity=".2"/><circle cx="20" cy="14" r="4" fill="#5ae182"/>',
-      ),
-      'Colonie',
-      "Taille moyenne. Le halo montre la zone d'influence.",
-    ],
-    [sv('<circle cx="20" cy="14" r="2.8" fill="#9aa0b0"/>'), 'Système sans colonie', 'Petit point.'],
-    [
-      sv(
-        '<circle cx="10" cy="14" r="4" fill="#50beff"/><circle cx="22" cy="14" r="4" fill="#5ae182"/><circle cx="34" cy="14" r="4" fill="#ff4e42"/>',
-      ),
-      'Couleurs de statut',
-      'Bleu contrôlé, vert allié, gris neutre, rouge hostile.',
-    ],
-    [
-      sv(
-        '<circle cx="20" cy="14" r="4" fill="#9aa0b0" opacity=".4"/><text x="28" y="9" font-size="8" fill="#ff7a6a">96</text>',
-      ),
-      'Point pâle et chiffre',
-      "Le chiffre donne l'âge de l'information en cycles : gris, orange après 30, rouge après 60.",
-    ],
-    [
-      sv(
-        '<defs><pattern id="h2" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="#8a91a3" opacity=".5"/></pattern></defs><circle cx="20" cy="14" r="12" fill="url(#h2)"/>',
-      ),
-      'Hachures',
-      'Information de plus de 40 cycles.',
-    ],
-    [
-      sv(
-        '<line x1="2" y1="9" x2="38" y2="9" stroke="#4a5368" stroke-width="1.5"/><line x1="2" y1="19" x2="38" y2="19" stroke="#2c3346" stroke-width="1.5" stroke-dasharray="3 3"/>',
-      ),
-      'Routes',
-      'Trait plein entre deux systèmes connus, pointillé vers un système inconnu.',
-    ],
-    [
-      sv(
-        '<rect x="19" y="4" width="2" height="5" fill="#e6e8ee"/><circle cx="20" cy="15" r="4" fill="#9aa0b0"/>',
-      ),
-      'Trait blanc au-dessus',
-      'Balise de détection.',
-    ],
-    [
-      sv('<path d="M24 5l4 6h-8z" fill="#ff4e42"/><circle cx="18" cy="16" r="3" fill="#ff4e42"/>'),
-      'Triangle rouge',
-      'Repaire pirate.',
-    ],
-    [
-      sv(
-        '<circle cx="20" cy="14" r="10" fill="none" stroke="#ff4e42" stroke-width="1.5"/><circle cx="20" cy="14" r="4" fill="#50beff"/>',
-      ),
-      'Cercle rouge',
-      'Combat en cours.',
-    ],
-    [
-      sv(
-        '<circle cx="20" cy="14" r="9" fill="none" stroke="#e6e8ee"/><circle cx="20" cy="14" r="4" fill="#9aa0b0"/>',
-      ),
-      'Cercle blanc',
-      "Système sélectionné, sa fiche s'affiche sous la carte.",
-    ],
-    [
-      sv(
-        '<circle cx="8" cy="14" r="2.4" fill="#e8b450"/><circle cx="17" cy="14" r="2.4" fill="#78d2be"/><circle cx="26" cy="14" r="2.4" fill="#50beff"/><circle cx="35" cy="14" r="2.4" fill="#c9d6ea"/>',
-      ),
-      'Petits points',
-      "Unités de la Ligue : or extracteur, vert d'eau explorateur, bleu unité armée, blanc constructeur.",
-    ],
-  ];
-  return '<div class="lgg map">' + I.map(x => item(...x)).join('') + '</div>';
+  return '<div class="lgg map">' + MAP_LEGEND.map(x => item(...x)).join('') + '</div>';
 }
 
 /* ---------- tutoriel ---------- */
