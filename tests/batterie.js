@@ -21,6 +21,8 @@ const NOMS_DEC = {
   paix: 'Paix',
   anomalie: 'Anomalie',
   epave: 'Épave',
+  raid: 'Raid pirate',
+  ultimatum: 'Ultimatum',
 };
 const NOMS_TYPES = {
   exp: 'Explorateurs',
@@ -61,11 +63,19 @@ function appliquerProfil(S, profil) {
 
 /* choix d'un joueur attentif : option raisonnable selon l'état */
 function choixActif(S, d) {
+  /* ORION_ACTIF_SANS=type1,type2 : laisse le choix par défaut pour ces décisions (mesure de l'apport de chacune) */
+  if ((process.env.ORION_ACTIF_SANS || '').split(',').includes(d.k)) return d.def;
   const p = S.G.emp[0];
   const o = d.o != null ? S.G.emp[d.o] : null;
   switch (d.k) {
     case 'convoi':
       return S.units(p, 'gar').length ? 1 : 0;
+    case 'raid':
+      /* défendre si les gardes sont au moins aussi nombreux que les pillards, sinon payer si possible */
+      return S.units(p, 'gar').length >= d.n ? 0 : p.res.credits >= S.ev('raidTribute()') ? 1 : 0;
+    case 'ultimatum':
+      /* payer face à plus fort que soi, refuser sinon */
+      return S.combatPow(p) < S.combatPow(o) * 0.9 && p.res.credits >= S.ev('ultimatumTribute()') ? 0 : 1;
     case 'marchand':
       return (d.sens === 'vente' ? p.res[d.r] >= d.q_ : p.res.credits >= d.pr) ? 0 : 1;
     case 'sabotage':
@@ -148,9 +158,9 @@ function quantile(v, q) {
   return s[a] + (s[Math.min(a + 1, s.length - 1)] - s[a]) * (i - a);
 }
 
-function jouer(seed, profil, maxCycles) {
+function jouer(seed, profil, maxCycles, niveau = 0) {
   const S = loadSim(SONDES);
-  S.newGame(seed);
+  S.newGame(seed, niveau, niveau);
   appliquerProfil(S, profil);
   const G = () => S.G,
     p = S.G.emp[0];
@@ -218,6 +228,8 @@ function jouer(seed, profil, maxCycles) {
     premiereColonie,
     colonies: S.own(p).length,
     voies: avancement(S),
+    coloniesPerdues: S.sx(p).captL,
+    unitesPerdues: p.stats.lostU,
     guerres: S.ev('G.log.filter(l => /déclare la guerre/.test(l.m)).length'),
     captures: G()
       .emp.slice(0, 4)
@@ -286,7 +298,10 @@ function resume(R, opts) {
       PROFILS.length +
       ' profils, ' +
       opts.cycles +
-      ' cycles au plus, niveau de campagne 0. Durées à vitesse x1 (' +
+      ' cycles au plus, niveau de campagne ' +
+      opts.niveau +
+      (opts.niveau ? ' (rivaux renforcés, héritage de ' + opts.niveau + ' victoires)' : '') +
+      '. Durées à vitesse x1 (' +
       SECONDES_PAR_CYCLE +
       ' s par cycle).',
   );
@@ -297,6 +312,15 @@ function resume(R, opts) {
   out.push('- Vainqueurs : ' + liste(compter(R, r => r.vainqueur || 'aucun')) + '.');
   out.push('- Rang du joueur : ' + liste(compter(R, r => r.rang + 'e')) + '.');
   out.push('- Joueur anéanti : ' + R.filter(r => !r.joueurVivant).length + ' parties sur ' + R.length + '.');
+  out.push(
+    '- Pression subie par la Ligue : au moins une colonie perdue dans ' +
+      R.filter(r => r.coloniesPerdues > 0).length +
+      ' parties sur ' +
+      R.length +
+      ', ' +
+      f1(med(R.map(r => r.unitesPerdues))) +
+      ' unités perdues par partie en médiane.',
+  );
   out.push('');
   out.push(
     '| Profil | Parties | Victoires Ligue | Ligue anéantie | Cycle de fin, médiane (min à max) | Durée x1 | Rang médian | 1re colonie | Décisions /1 000 c. | Plus long creux | Plus long temps sans décision en attente |',
@@ -455,6 +479,7 @@ function lireOptions() {
   return {
     graines: +v('graines', 12),
     cycles: +v('cycles', 3000),
+    niveau: +v('niveau', 0),
     workers: +v('workers', Math.max(1, Math.min(8, os.cpus().length - 1))),
     sortie: v('sortie', path.join(__dirname, 'sortie')),
   };
@@ -464,7 +489,8 @@ async function principal() {
   const opts = lireOptions();
   const taches = [];
   for (let i = 0; i < opts.graines; i++)
-    for (const pr of PROFILS) taches.push({ seed: 1000 + i * 7919, profil: pr, cycles: opts.cycles });
+    for (const pr of PROFILS)
+      taches.push({ seed: 1000 + i * 7919, profil: pr, cycles: opts.cycles, niveau: opts.niveau });
   const R = [];
   let suivante = 0;
   const t0 = Date.now();
@@ -501,6 +527,6 @@ async function principal() {
 }
 
 if (isMainThread) principal();
-else parentPort.postMessage(jouer(workerData.seed, workerData.profil, workerData.cycles));
+else parentPort.postMessage(jouer(workerData.seed, workerData.profil, workerData.cycles, workerData.niveau));
 
 module.exports = { jouer, invariants, choixActif };
