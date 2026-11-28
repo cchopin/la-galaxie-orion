@@ -4326,10 +4326,7 @@ function bilan() {
 }
 function couts() {
   const p = P(),
-    c = o =>
-      Object.entries(o)
-        .map(([k, v]) => v + ' ' + RL[k].toLowerCase())
-        .join(', ');
+    c = costText;
   const ut =
     '<table class="stack"><thead><tr><th>Unité</th><th>Coût</th><th class="r">Délai</th><th class="r">Entretien</th></tr></thead><tbody>' +
     TYPES.map(
@@ -4381,125 +4378,103 @@ function couts() {
     ex + '<div class="scroll">' + ut + '</div><div class="scroll" style="margin-top:12px">' + bt + '</div>'
   );
 }
-function excHTML() {
-  const p = P(),
-    g = p.gate,
-    need = GATE[Math.min(g.ph, GATE.length - 1)];
-  const mode =
-    '<div class="seg sm2">' +
+const upgradeEffect = type =>
+  type === 'ext'
+    ? '+15 % résistance, +10 de soute, +5 % vitesse'
+    : UT[type].atk
+      ? '+15 % résistance et dégâts, +5 % vitesse'
+      : '+15 % résistance, +5 % vitesse';
+function upgradeRow(p, type) {
+  const level = upk(p, type),
+    maxed = level >= UPMAX;
+  return tr([
+    '<b>' + UT[type].np + '</b>' + (p.upPrio === type ? ' ' + chip('prioritaire', '#5b8def') : ''),
+    meter(level / UPMAX, '#7fd1a0') + ' <span class="mut sm">' + level + ' / ' + UPMAX + '</span>',
+    maxed ? '<span class="mut">Maximum</span>' : costText(upCost(level)),
+    [upgradeEffect(type), 'mut'],
     [
-      ['equilibre', 'Les deux'],
-      ['ameliorations', 'Améliorations'],
-      ['porte', 'Porte stellaire'],
-    ]
-      .map(
-        ([k, l]) =>
-          '<button data-sur="' + k + '" class="' + (p.surplus === k ? 'on' : '') + '">' + l + '</button>',
-      )
-      .join('') +
-    '</div>';
-  const up =
-    '<div class="scroll"><table class="stack"><thead><tr><th>Type</th><th>Niveau</th><th>Coût du suivant</th><th>Effet par niveau</th><th></th></tr></thead><tbody>' +
-    TYPES.map(t => {
-      const l = upk(p, t),
-        c = upCost(l);
-      return (
-        '<tr><td><b>' +
-        UT[t].np +
-        '</b>' +
-        (p.upPrio === t ? ' ' + chip('prioritaire', '#5b8def') : '') +
-        '</td><td>' +
-        meter(l / UPMAX, '#7fd1a0') +
-        ' <span class="mut sm">' +
-        l +
-        ' / ' +
-        UPMAX +
-        '</span></td><td>' +
-        (l >= UPMAX
-          ? '<span class="mut">Maximum</span>'
-          : Object.entries(c)
-              .map(([k, v]) => v + ' ' + RL[k].toLowerCase())
-              .join(', ')) +
-        '</td><td class="mut">' +
-        (t === 'ext'
-          ? '+15 % résistance, +10 de soute, +5 % vitesse'
-          : UT[t].atk
-            ? '+15 % résistance et dégâts, +5 % vitesse'
-            : '+15 % résistance, +5 % vitesse') +
-        '</td><td class="r">' +
-        (l < UPMAX ? '<button class="ghost sm2b" data-buy="' + t + '">Acheter</button>' : '') +
-        (p.upPrio !== t ? ' <button class="ghost sm2b" data-upp="' + t + '">Prioriser</button>' : '') +
-        '</td></tr>'
-      );
-    }).join('') +
-    '</tbody></table></div>';
-  const gate =
-    g.ph >= GATE.length
-      ? '<p><b>Porte stellaire achevée.</b></p>'
-      : '<p class="sm">Phase ' +
-        (g.ph + 1) +
-        ' sur ' +
-        GATE.length +
-        '. Chaque phase est financée par les ressources au-dessus de la réserve protégée.</p><p class="sm">Réserve protégée : <span class="stp"><button data-keep="-5" aria-label="Moins">−</button><output>' +
-        Math.round(keepOf(p) * 100) +
-        ' %</output><button data-keep="5" aria-label="Plus">+</button></span> <span class="mut">du stock reste disponible pour les unités, bâtiments et colonies.</span></p><div class="gate">' +
-        RES.map(
-          r =>
-            '<div><span>' +
-            RL[r] +
-            '</span>' +
-            meter(g.pts[r] / need[r], rgb(RC[r])) +
-            '<em>' +
-            fmt(g.pts[r]) +
-            ' / ' +
-            fmt(need[r]) +
-            '</em></div>',
-        ).join('') +
-        '</div>';
+      (maxed ? '' : '<button class="ghost sm2b" data-buy="' + type + '">Acheter</button>') +
+        (p.upPrio !== type ? ' <button class="ghost sm2b" data-upp="' + type + '">Prioriser</button>' : ''),
+      'r',
+    ],
+  ]);
+}
+/* avancement de la phase en cours de la porte stellaire et réglage de la réserve protégée */
+function gateHTML(p) {
+  const gate = p.gate;
+  if (gate.ph >= GATE.length) return '<p><b>Porte stellaire achevée.</b></p>';
+  const need = GATE[gate.ph];
   return (
-    '<p class="mut sm">Quand un stock dépasse une partie de sa capacité, le surplus est investi au lieu d\'être perdu. Les améliorations sont achetées automatiquement en commençant par le type prioritaire.</p>' +
-    mode +
-    '<h4 class="lgt">Améliorations des unités</h4>' +
-    up +
-    '<h4 class="lgt">Porte stellaire (condition de victoire)</h4>' +
-    gate
+    '<p class="sm">Phase ' +
+    (gate.ph + 1) +
+    ' sur ' +
+    GATE.length +
+    '. Chaque phase est financée par les ressources au-dessus de la réserve protégée.</p><p class="sm">Réserve protégée : ' +
+    stepper('data-keep="-5"', 'data-keep="5"', Math.round(keepOf(p) * 100) + ' %') +
+    ' <span class="mut">du stock reste disponible pour les unités, bâtiments et colonies.</span></p><div class="gate">' +
+    RES.map(
+      r =>
+        '<div><span>' +
+        RL[r] +
+        '</span>' +
+        meter(gate.pts[r] / need[r], rgb(RC[r])) +
+        '<em>' +
+        fmt(gate.pts[r]) +
+        ' / ' +
+        fmt(need[r]) +
+        '</em></div>',
+    ).join('') +
+    '</div>'
   );
 }
-function pgLogi() {
-  const p = P(),
-    [a, b] = win(25),
-    dt = a && b && b.t > a.t ? b.t - a.t : 1;
-  const rt =
-    '<div class="scroll"><table class="stack"><thead><tr><th>Ressource</th><th class="r">Stock</th><th>Remplissage</th><th class="r">Net /cycle</th><th class="r">Livré /cycle</th><th class="r">Livré total</th></tr></thead><tbody>' +
-    RES.map(
-      k =>
-        '<tr><td><span class="sw" style="background:' +
-        rgb(RC[k]) +
-        '"></span>' +
-        RL[k] +
-        '</td><td class="r">' +
-        fmt(p.res[k]) +
-        ' / ' +
-        fmt(stockCap(p, k)) +
-        '</td><td>' +
-        meter(p.res[k] / stockCap(p, k), rgb(RC[k])) +
-        '</td><td class="r ' +
-        (netFl(k) < 0 ? 'neg' : 'pos') +
-        '">' +
-        sg(netFl(k)) +
-        '</td><td class="r">' +
-        (a && b ? dec1((b.deliv[k] - a.deliv[k]) / dt) : '-') +
-        '</td><td class="r">' +
-        fmt(p.stats.deliv[k]) +
-        '</td></tr>',
-    ).join('') +
-    '</tbody></table></div>';
+function excHTML() {
+  const p = P();
+  return (
+    '<p class="mut sm">Quand un stock dépasse une partie de sa capacité, le surplus est investi au lieu d\'être perdu. Les améliorations sont achetées automatiquement en commençant par le type prioritaire.</p>' +
+    segments(
+      'sur',
+      [
+        ['equilibre', 'Les deux'],
+        ['ameliorations', 'Améliorations'],
+        ['porte', 'Porte stellaire'],
+      ],
+      p.surplus,
+    ) +
+    '<h4 class="lgt">Améliorations des unités</h4>' +
+    table(
+      ['Type', 'Niveau', 'Coût du suivant', 'Effet par niveau', ''],
+      TYPES.map(type => upgradeRow(p, type)),
+    ) +
+    '<h4 class="lgt">Porte stellaire (condition de victoire)</h4>' +
+    gateHTML(p)
+  );
+}
+const swatch = res => '<span class="sw" style="background:' + rgb(RC[res]) + '"></span>';
+/* stocks, remplissage, solde et livraisons sur les 50 derniers cycles */
+function stockTable(p) {
+  const [a, b] = win(25),
+    span = a && b && b.t > a.t ? b.t - a.t : 1;
+  return table(
+    ['Ressource', '>Stock', 'Remplissage', '>Net /cycle', '>Livré /cycle', '>Livré total'],
+    RES.map(k =>
+      tr([
+        swatch(k) + RL[k],
+        [fmt(p.res[k]) + ' / ' + fmt(stockCap(p, k)), 'r'],
+        meter(p.res[k] / stockCap(p, k), rgb(RC[k])),
+        [sg(netFl(k)), 'r ' + (netFl(k) < 0 ? 'neg' : 'pos')],
+        [a && b ? dec1((b.deliv[k] - a.deliv[k]) / span) : '-', 'r'],
+        [fmt(p.stats.deliv[k]), 'r'],
+      ]),
+    ),
+  );
+}
+/* gisements et marchés connus, du plus proche au plus lointain, avec les extracteurs qui y travaillent */
+function knownSites(p) {
   const td = terrD(p),
-    ext = units(p, 'ext');
+    extractors = units(p, 'ext');
   let sites = [];
-  for (const id in p.intel) {
-    const I = p.intel[id];
-    for (const st of I.sites) {
+  for (const id in p.intel)
+    for (const st of p.intel[id].sites) {
       if (!SITES[st.t].r && st.t !== 'mar') continue;
       sites.push({
         id: +id,
@@ -4507,87 +4482,72 @@ function pgLogi() {
         d: td[id],
         a: age(p, +id),
         rel: relOf(p, +id),
-        n: ext.filter(u => u.m && u.m.to === +id && u.cr === SITES[st.t].r).length,
+        n: extractors.filter(u => u.m && u.m.to === +id && u.cr === SITES[st.t].r).length,
       });
     }
-  }
   if (siteF !== 'tous') sites = sites.filter(x => x.st.t === siteF);
-  sites.sort((x, y) => x.d - y.d || y.st.amt - x.st.amt);
-  const ft =
-    '<div class="seg sm2">' +
+  return sites.sort((x, y) => x.d - y.d || y.st.amt - x.st.amt);
+}
+const hopsText = d => (d >= 99 ? '-' : d === 0 ? 'Sur place' : d + ' saut' + (d > 1 ? 's' : ''));
+function siteRow(x) {
+  const res = SITES[x.st.t].r,
+    real = G.sys[x.id].sites.find(q => q.t === x.st.t);
+  return tr([
+    esc(G.sys[x.id].n),
+    SITES[x.st.t].n,
+    res
+      ? meter(x.st.amt / ((real && real.max) || x.st.amt || 1), rgb(RC[res])) +
+        ' <span class="mut sm">' +
+        fmt(x.st.amt) +
+        '</span>'
+      : '<span class="mut">-</span>',
+    [hopsText(x.d), 'r'],
+    chip(RELN[x.rel], RELH[x.rel]),
+    [x.n, 'r'],
+  ]);
+}
+function convoyTiles(p) {
+  const extractors = units(p, 'ext'),
+    fills = p.stats.fills || [];
+  return mini([
+    ['Convois actifs', extractors.filter(u => u.m).length + ' / ' + extractors.length],
     [
-      ['tous', 'Tous'],
-      ['ast', 'Astéroïdes'],
-      ['gaz', 'Gaz'],
-      ['cri', 'Cristaux'],
-      ['mar', 'Marchés'],
-    ]
-      .map(
-        ([k, l]) =>
-          '<button data-sf="' + k + '" class="' + (siteF === k ? 'on' : '') + '">' + l + '</button>',
-      )
-      .join('') +
-    '</div>';
-  const stt =
-    '<div class="scroll"><table class="stack"><thead><tr><th>Système</th><th>Site</th><th>Réserve</th><th class="r">Distance</th><th>Accès</th><th class="r">Extracteurs</th></tr></thead><tbody>' +
-    sites
-      .slice(0, 20)
-      .map(x => {
-        const m = G.sys[x.id].sites.find(q => q.t === x.st.t);
-        return (
-          '<tr><td>' +
-          esc(G.sys[x.id].n) +
-          '</td><td>' +
-          SITES[x.st.t].n +
-          '</td><td>' +
-          (SITES[x.st.t].r
-            ? meter(x.st.amt / ((m && m.max) || x.st.amt || 1), rgb(RC[SITES[x.st.t].r])) +
-              ' <span class="mut sm">' +
-              fmt(x.st.amt) +
-              '</span>'
-            : '<span class="mut">-</span>') +
-          '</td><td class="r">' +
-          (x.d >= 99 ? '-' : x.d === 0 ? 'Sur place' : x.d + ' saut' + (x.d > 1 ? 's' : '')) +
-          '</td><td>' +
-          chip(RELN[x.rel], RELH[x.rel]) +
-          '</td><td class="r">' +
-          x.n +
-          '</td></tr>'
-        );
-      })
-      .join('') +
-    '</tbody></table></div>';
-  const fills = p.stats.fills || [];
-  const cv =
-    '<div class="mini">' +
-    [
-      ['Convois actifs', ext.filter(u => u.m).length + ' / ' + ext.length],
-      [
-        'Remplissage moyen au retour',
-        fills.length ? pct(fills.reduce((x, y) => x + y, 0) / fills.length) : '-',
-      ],
-      ['Cargaisons perdues', fmt(p.stats.lost)],
-      ['Escortes affectées', units(p, 'gar').filter(u => u.m && u.m.k === 'escorte').length],
-    ]
-      .map(([l, v]) => '<div><span>' + l + '</span><b>' + v + '</b></div>')
-      .join('') +
-    '</div>';
+      'Remplissage moyen au retour',
+      fills.length ? pct(fills.reduce((x, y) => x + y, 0) / fills.length) : '-',
+    ],
+    ['Cargaisons perdues', fmt(p.stats.lost)],
+    ['Escortes affectées', units(p, 'gar').filter(u => u.m && u.m.k === 'escorte').length],
+  ]);
+}
+const SITE_FILTERS = [
+  ['tous', 'Tous'],
+  ['ast', 'Astéroïdes'],
+  ['gaz', 'Gaz'],
+  ['cri', 'Cristaux'],
+  ['mar', 'Marchés'],
+];
+function pgLogi() {
+  const p = P();
+  const siteTable = table(
+    ['Système', 'Site', 'Réserve', '>Distance', 'Accès', '>Extracteurs'],
+    knownSites(p).slice(0, 20).map(siteRow),
+  );
   return (
     card('Bilan des ressources', bilan(), "D'où viennent les ressources et où elles partent") +
     card('Excédents et grands projets', excHTML()) +
     '<div class="g2"><div class="col">' +
-    card('Stocks et flux', rt) +
+    card('Stocks et flux', stockTable(p)) +
     card(
       'Gisements exploitables',
-      stt +
+      siteTable +
         '<p class="mut sm">Vue économique : réserve, distance et extracteurs affectés. La fraîcheur des observations et les menaces sont dans Renseignement.</p>',
-      ft,
+      segments('sf', SITE_FILTERS, siteF),
     ) +
     '</div><div class="col">' +
     card('Coûts de production', couts()) +
     card(
       'Convois',
-      cv +
+      convoyTiles(p) +
         lineChart(
           [
             { n: 'Livraisons', c: '#7fd1a0', v: rateSeries('all') },
@@ -4603,61 +4563,48 @@ const ageChip = a =>
   a <= 2
     ? chip('En direct', '#5ae182')
     : chip('Il y a ' + a + ' c.', a > 60 ? '#ff6a5a' : a > 30 ? '#e8b450' : '#9aa0b0');
+function intelRow(p, id) {
+  const obs = p.intel[id],
+    rel = relOf(p, id),
+    threat = threatAt(p, id);
+  return tr(
+    [
+      esc(G.sys[id].n),
+      chip(RELN[rel], RELH[rel]),
+      obs.owner !== null ? esc(G.emp[obs.owner].n) : '<span class="mut">Libre</span>',
+      ageChip(age(p, id)),
+      [obs.sites.map(x => SITES[x.t].n).join(', '), 'mut'],
+      [threat ? dec1(threat) : '-', 'r'],
+    ],
+    ' data-sys="' + id + '" class="clk"',
+  );
+}
+/* systèmes connus, du plus ancien au plus récent, selon le filtre choisi */
+function intelList(p) {
+  let ids = Object.keys(p.intel).map(Number);
+  if (intF === 'perime') ids = ids.filter(id => age(p, id) > 40);
+  else if (intF === 'hostile') ids = ids.filter(id => relOf(p, id) === 'hostile');
+  return ids.sort((a, b) => age(p, b) - age(p, a));
+}
+function coverageTiles(p) {
+  return mini([
+    ['Systèmes connus', Object.keys(p.intel).length + ' / ' + G.sys.length],
+    ['Couverture en direct', network(p).size + ' systèmes'],
+    ['Balises actives', G.sys.filter(s => s.bld.balise === 1).length],
+    ['Rapports en transit', units(p, 'exp').reduce((a, u) => a + u.pend.length, 0)],
+  ]);
+}
+const INTEL_FILTERS = [
+  ['tous', 'Tous'],
+  ['perime', 'Périmés'],
+  ['hostile', 'Hostiles'],
+];
 function pgIntel() {
   const p = P();
-  let L = Object.keys(p.intel).map(Number);
-  if (intF === 'perime') L = L.filter(id => age(p, id) > 40);
-  else if (intF === 'hostile') L = L.filter(id => relOf(p, id) === 'hostile');
-  L.sort((a, b) => age(p, b) - age(p, a));
-  const f =
-    '<div class="seg sm2">' +
-    [
-      ['tous', 'Tous'],
-      ['perime', 'Périmés'],
-      ['hostile', 'Hostiles'],
-    ]
-      .map(
-        ([k, l]) => '<button data-if="' + k + '" class="' + (intF === k ? 'on' : '') + '">' + l + '</button>',
-      )
-      .join('') +
-    '</div>';
-  const tbl =
-    '<div class="scroll"><table class="stack"><thead><tr><th>Système</th><th>Statut</th><th>Contrôle</th><th>Observation</th><th>Sites</th><th class="r">Menace</th></tr></thead><tbody>' +
-    L.map(id => {
-      const I = p.intel[id];
-      return (
-        '<tr data-sys="' +
-        id +
-        '" class="clk"><td>' +
-        esc(G.sys[id].n) +
-        '</td><td>' +
-        chip(RELN[relOf(p, id)], RELH[relOf(p, id)]) +
-        '</td><td>' +
-        (I.owner !== null ? esc(G.emp[I.owner].n) : '<span class="mut">Libre</span>') +
-        '</td><td>' +
-        ageChip(age(p, id)) +
-        '</td><td class="mut">' +
-        I.sites.map(x => SITES[x.t].n).join(', ') +
-        '</td><td class="r">' +
-        (threatAt(p, id) ? dec1(threatAt(p, id)) : '-') +
-        '</td></tr>'
-      );
-    }).join('') +
-    '</tbody></table></div>';
-  const net = network(p).size,
-    kn = Object.keys(p.intel).length,
-    ex = units(p, 'exp');
-  const mini =
-    '<div class="mini">' +
-    [
-      ['Systèmes connus', kn + ' / ' + G.sys.length],
-      ['Couverture en direct', net + ' systèmes'],
-      ['Balises actives', G.sys.filter(s => s.bld.balise === 1).length],
-      ['Rapports en transit', ex.reduce((a, u) => a + u.pend.length, 0)],
-    ]
-      .map(([l, v]) => '<div><span>' + l + '</span><b>' + v + '</b></div>')
-      .join('') +
-    '</div>';
+  const systems = table(
+    ['Système', 'Statut', 'Contrôle', 'Observation', 'Sites', '>Menace'],
+    intelList(p).map(id => intelRow(p, id)),
+  );
   return (
     card(
       'Carte de renseignement',
@@ -4666,9 +4613,9 @@ function pgIntel() {
     ) +
     card('Légende de la carte', mapLegendFull()) +
     '<div class="g2"><div class="col">' +
-    card('Registre des systèmes', tbl, f) +
+    card('Registre des systèmes', systems, segments('if', INTEL_FILTERS, intF)) +
     '</div><div class="col">' +
-    card('Couverture', mini) +
+    card('Couverture', coverageTiles(p)) +
     card(
       'Rapports récents',
       '<ul class="feed">' +
@@ -4780,149 +4727,156 @@ function chgHTML() {
     '</tbody></table>'
   );
 }
-function pgDoct() {
-  const p = P(),
-    Q = p.quotas,
-    F = p.prof,
-    D = p.dip,
-    tot = TYPES.reduce((a, t) => a + (Q[t] || 0), 0);
-  const q =
-    '<div class="scroll"><table class="stack"><thead><tr><th>Type</th><th>Rôle</th><th class="r">Coût</th><th class="r">Actuel</th><th>Effectif cible</th></tr></thead><tbody>' +
-    TYPES.map(
-      t =>
-        '<tr><td><b>' +
-        UT[t].np +
-        '</b></td><td class="mut">' +
-        {
-          exp: "Découvre et rapporte l'information",
-          ass: 'Frappe les cibles observées',
-          gar: 'Escorte et patrouille',
-          bld: 'Balises, mines, colonies, réparations',
-          ext: 'Récolte et livre les ressources',
-        }[t] +
-        '</td><td class="r">' +
-        Object.entries(UT[t].cost)
-          .map(([k, v]) => v + ' ' + RL[k].toLowerCase().slice(0, 3) + '.')
-          .join(' ') +
-        '</td><td class="r">' +
-        units(p, t).length +
-        '</td><td><span class="stp"><button data-q="' +
-        t +
-        '" data-d="-1" aria-label="Moins">−</button><output>' +
-        (Q[t] || 0) +
-        '</output><button data-q="' +
-        t +
-        '" data-d="1" aria-label="Plus">+</button></span></td></tr>',
-    ).join('') +
-    '</tbody></table></div><p class="sm ' +
-    (tot > maxUnits(p) ? 'warnt' : 'mut') +
+const UNIT_ROLES = {
+  exp: "Découvre et rapporte l'information",
+  ass: 'Frappe les cibles observées',
+  gar: 'Escorte et patrouille',
+  bld: 'Balises, mines, colonies, réparations',
+  ext: 'Récolte et livre les ressources',
+};
+const shortCost = cost =>
+  Object.entries(cost)
+    .map(([k, v]) => v + ' ' + RL[k].toLowerCase().slice(0, 3) + '.')
+    .join(' ');
+/* effectifs cibles par type, total visé et croissance automatique */
+function quotaHTML(p) {
+  const quotas = p.quotas,
+    total = TYPES.reduce((a, t) => a + (quotas[t] || 0), 0),
+    over = total > maxUnits(p);
+  const rows = TYPES.map(t =>
+    tr([
+      '<b>' + UT[t].np + '</b>',
+      [UNIT_ROLES[t], 'mut'],
+      [shortCost(UT[t].cost), 'r'],
+      [units(p, t).length, 'r'],
+      stepper('data-q="' + t + '" data-d="-1"', 'data-q="' + t + '" data-d="1"', quotas[t] || 0),
+    ]),
+  );
+  return (
+    table(['Type', 'Rôle', '>Coût', '>Actuel', 'Effectif cible'], rows) +
+    '<p class="sm ' +
+    (over ? 'warnt' : 'mut') +
     '">Total visé : ' +
-    tot +
+    total +
     ' · plafond actuel : ' +
     maxUnits(p) +
-    (tot > maxUnits(p) ? ' · le plafond sera atteint avant les cibles' : '') +
-    '</p><p class="sm">Croissance automatique : <span class="seg"><button data-autoq="1" class="' +
-    (p.autoQ !== false ? 'on' : '') +
-    '">Oui</button><button data-autoq="0" class="' +
-    (p.autoQ === false ? 'on' : '') +
-    '">Non</button></span> <span class="mut">quand le plafond monte (colonies, logistique), les cibles sont relevées en gardant l\'équilibre entre types.</span></p>';
-  const pf = (t, h) => '<div class="pcard"><h4>' + UT[t].np + '</h4><div class="form">' + h + '</div></div>';
-  const prof =
+    (over ? ' · le plafond sera atteint avant les cibles' : '') +
+    '</p><p class="sm">Croissance automatique : ' +
+    segments(
+      'autoq',
+      [
+        ['1', 'Oui'],
+        ['0', 'Non'],
+      ],
+      p.autoQ !== false ? '1' : '0',
+      'seg',
+      'span',
+    ) +
+    ' <span class="mut">quand le plafond monte (colonies, logistique), les cibles sont relevées en gardant l\'équilibre entre types.</span></p>'
+  );
+}
+/* formulaire de comportement de chaque type d'unité ; F est la doctrine du type */
+const PROFILE_FORMS = {
+  exp: F =>
+    '<label>Retour au réseau après ' +
+    rng('x_ret', F.retour, 1, 8, 1, ' découvertes') +
+    '</label><label>Terrain hostile' +
+    sel('x_hos', F.hostile, [
+      ['eviter', 'Contourner les zones hostiles'],
+      ['traverser', "Traverser sans s'y attarder"],
+      ['engager', "Aller observer l'ennemi"],
+    ]) +
+    '</label><label>Portée maximale ' +
+    rng('x_por', F.portee, 2, 14, 1, ' sauts') +
+    '</label><label>Équipement des nouveaux explorateurs</label>' +
+    ['carto', 'diplo', 'sci']
+      .map(k => '<label class="inl">' + EQ[k] + rng('x_eq_' + k, F.eq[k], 0, 100, 5, ' %') + '</label>')
+      .join(''),
+  ext: F =>
+    '<label>Remplissage avant retour ' +
+    rng('x_fill', F.fill, 20, 100, 5, ' %') +
+    '</label><p class="mut sm">Plus la soute est pleine, plus le convoi est lent et attire les pillards.</p><label>Ressource' +
+    sel('x_res', F.res, [
+      ['auto', 'Selon les besoins'],
+      ['metal', 'Métal'],
+      ['energie', 'Énergie'],
+      ['cristaux', 'Cristaux'],
+    ]) +
+    '</label><label>Distance maximale ' +
+    rng('x_dist', F.dist, 1, 8, 1, ' sauts') +
+    '</label><label>En cas de menace' +
+    sel('x_men', F.menace, [
+      ['fuir', 'Rentrer immédiatement'],
+      ['continuer', "Continuer l'extraction"],
+    ]) +
+    '</label><label class="chk"><input type="checkbox" id="x_vente"' +
+    (F.vente ? ' checked' : '') +
+    "> Vendre au marché s'il est plus proche que le dépôt</label>",
+  gar: F =>
+    '<label>Part affectée aux escortes ' +
+    rng('x_esc', F.escorte, 0, 100, 10, ' %') +
+    '</label><label>Escorter' +
+    sel('x_escw', F.escorter, [
+      ['ext', 'Les extracteurs'],
+      ['exp', 'Les explorateurs'],
+      ['tous', 'Les deux'],
+    ]) +
+    '</label><label>Rayon de patrouille ' +
+    rng('x_ray', F.rayon, 0, 4, 1, ' sauts') +
+    '</label><label>Repli sous ' +
+    rng('x_grep', F.repli, 10, 90, 5, ' %') +
+    '</label>',
+  ass: F =>
+    '<label>Cible prioritaire' +
+    sel('x_cib', F.cible, [
+      ['colonies', 'Colonies ennemies les moins défendues'],
+      ['flottes', 'Unités ennemies observées'],
+      ['pirates', 'Pirates et repaires'],
+    ]) +
+    '</label><label>Taille minimale du groupe ' +
+    rng('x_grp', F.groupe, 1, 10, 1, '') +
+    '</label><label>Repli sous ' +
+    rng('x_arep', F.repli, 10, 90, 5, ' %') +
+    '</label><p class="mut sm">En paix, les unités d\'assaut chassent les pirates.</p>',
+  bld: F =>
+    '<label>Priorité' +
+    sel('x_pri', F.prio, [
+      ['reparer', "Réparer d'abord"],
+      ['equilibre', 'Équilibré'],
+      ['construire', "Construire d'abord"],
+    ]) +
+    '</label><label>Bâtiment privilégié' +
+    sel('x_foc', F.focus, [
+      ['auto', 'Selon la situation'],
+      ['balise', 'Balises de détection'],
+      ['mine', 'Stations minières'],
+      ['tourelle', 'Tourelles'],
+      ['chantier', 'Chantiers navals'],
+      ['colonie', 'Colonies'],
+    ]) +
+    '</label><label class="chk"><input type="checkbox" id="x_col"' +
+    (F.colonie ? ' checked' : '') +
+    '> Fonder des colonies sur les mondes voisins</label>',
+};
+function profilesHTML(p) {
+  return (
     '<div class="pgrid">' +
-    pf(
-      'exp',
-      '<label>Retour au réseau après ' +
-        rng('x_ret', F.exp.retour, 1, 8, 1, ' découvertes') +
-        '</label><label>Terrain hostile' +
-        sel('x_hos', F.exp.hostile, [
-          ['eviter', 'Contourner les zones hostiles'],
-          ['traverser', "Traverser sans s'y attarder"],
-          ['engager', "Aller observer l'ennemi"],
-        ]) +
-        '</label><label>Portée maximale ' +
-        rng('x_por', F.exp.portee, 2, 14, 1, ' sauts') +
-        '</label><label>Équipement des nouveaux explorateurs</label>' +
-        ['carto', 'diplo', 'sci']
-          .map(
-            k => '<label class="inl">' + EQ[k] + rng('x_eq_' + k, F.exp.eq[k], 0, 100, 5, ' %') + '</label>',
-          )
-          .join(''),
-    ) +
-    pf(
-      'ext',
-      '<label>Remplissage avant retour ' +
-        rng('x_fill', F.ext.fill, 20, 100, 5, ' %') +
-        '</label><p class="mut sm">Plus la soute est pleine, plus le convoi est lent et attire les pillards.</p><label>Ressource' +
-        sel('x_res', F.ext.res, [
-          ['auto', 'Selon les besoins'],
-          ['metal', 'Métal'],
-          ['energie', 'Énergie'],
-          ['cristaux', 'Cristaux'],
-        ]) +
-        '</label><label>Distance maximale ' +
-        rng('x_dist', F.ext.dist, 1, 8, 1, ' sauts') +
-        '</label><label>En cas de menace' +
-        sel('x_men', F.ext.menace, [
-          ['fuir', 'Rentrer immédiatement'],
-          ['continuer', "Continuer l'extraction"],
-        ]) +
-        '</label><label class="chk"><input type="checkbox" id="x_vente"' +
-        (F.ext.vente ? ' checked' : '') +
-        "> Vendre au marché s'il est plus proche que le dépôt</label>",
-    ) +
-    pf(
-      'gar',
-      '<label>Part affectée aux escortes ' +
-        rng('x_esc', F.gar.escorte, 0, 100, 10, ' %') +
-        '</label><label>Escorter' +
-        sel('x_escw', F.gar.escorter, [
-          ['ext', 'Les extracteurs'],
-          ['exp', 'Les explorateurs'],
-          ['tous', 'Les deux'],
-        ]) +
-        '</label><label>Rayon de patrouille ' +
-        rng('x_ray', F.gar.rayon, 0, 4, 1, ' sauts') +
-        '</label><label>Repli sous ' +
-        rng('x_grep', F.gar.repli, 10, 90, 5, ' %') +
-        '</label>',
-    ) +
-    pf(
-      'ass',
-      '<label>Cible prioritaire' +
-        sel('x_cib', F.ass.cible, [
-          ['colonies', 'Colonies ennemies les moins défendues'],
-          ['flottes', 'Unités ennemies observées'],
-          ['pirates', 'Pirates et repaires'],
-        ]) +
-        '</label><label>Taille minimale du groupe ' +
-        rng('x_grp', F.ass.groupe, 1, 10, 1, '') +
-        '</label><label>Repli sous ' +
-        rng('x_arep', F.ass.repli, 10, 90, 5, ' %') +
-        '</label><p class="mut sm">En paix, les unités d\'assaut chassent les pirates.</p>',
-    ) +
-    pf(
-      'bld',
-      '<label>Priorité' +
-        sel('x_pri', F.bld.prio, [
-          ['reparer', "Réparer d'abord"],
-          ['equilibre', 'Équilibré'],
-          ['construire', "Construire d'abord"],
-        ]) +
-        '</label><label>Bâtiment privilégié' +
-        sel('x_foc', F.bld.focus, [
-          ['auto', 'Selon la situation'],
-          ['balise', 'Balises de détection'],
-          ['mine', 'Stations minières'],
-          ['tourelle', 'Tourelles'],
-          ['chantier', 'Chantiers navals'],
-          ['colonie', 'Colonies'],
-        ]) +
-        '</label><label class="chk"><input type="checkbox" id="x_col"' +
-        (F.bld.colonie ? ' checked' : '') +
-        '> Fonder des colonies sur les mondes voisins</label>',
-    ) +
-    '</div>';
-  const dip =
+    ['exp', 'ext', 'gar', 'ass', 'bld']
+      .map(
+        t =>
+          '<div class="pcard"><h4>' +
+          UT[t].np +
+          '</h4><div class="form">' +
+          PROFILE_FORMS[t](p.prof[t]) +
+          '</div></div>',
+      )
+      .join('') +
+    '</div>'
+  );
+}
+function diplomacyForm(p) {
+  const D = p.dip;
+  return (
     '<div class="form two"><label>Guerre offensive' +
     sel('d_war', D.war, [
       ['jamais', 'Jamais'],
@@ -4948,12 +4902,20 @@ function pgDoct() {
     ]) +
     '</label><label>Recherche' +
     sel('d_rech', p.focus, [['auto', 'Automatique'], ...TECH.map(t => [t.k, t.n])]) +
-    '</label></div>';
+    '</label></div>'
+  );
+}
+function pgDoct() {
+  const p = P();
   return (
     card('Effet du dernier changement', chgHTML(), 'Avant et après les réglages') +
-    card('Effectifs cibles', q, 'Les chantiers construisent le type le plus en retard sur sa cible') +
-    card('Profils de comportement', prof, "S'appliquent à toutes les unités du type") +
-    card('Diplomatie et recherche', dip)
+    card(
+      'Effectifs cibles',
+      quotaHTML(p),
+      'Les chantiers construisent le type le plus en retard sur sa cible',
+    ) +
+    card('Profils de comportement', profilesHTML(p), "S'appliquent à toutes les unités du type") +
+    card('Diplomatie et recherche', diplomacyForm(p))
   );
 }
 /* page statistiques : une fonction par carte */
@@ -5610,67 +5572,77 @@ pn.addEventListener('pointerover', e => {
 pn.addEventListener('pointerleave', () => {
   hoverBtn = false;
 });
+/* clics du tableau de bord : une action par attribut data-* du bouton (d est son dataset, b le bouton) */
+const CLICKS = {
+  keep(d, p) {
+    p.keep = clamp(Math.round((keepOf(p) + +d.keep / 100) * 100) / 100, 0.2, 0.95);
+    note('Réserve protégée : ' + Math.round(p.keep * 100) + ' %');
+  },
+  autoq(d, p) {
+    p.autoQ = d.autoq === '1';
+    markChange();
+    note('Croissance automatique ' + (p.autoQ ? 'activée' : 'désactivée'));
+  },
+  sur(d, p, b) {
+    p.surplus = d.sur;
+    p.keep = null;
+    note('Excédents : ' + b.textContent);
+  },
+  buy(d, p) {
+    const refusal = buyUp(p, d.buy, true);
+    note(refusal ? 'Impossible : ' + refusal : 'Amélioration achetée');
+  },
+  upp(d, p) {
+    p.upPrio = d.upp;
+    note('Type prioritaire : ' + UT[d.upp].np.toLowerCase());
+  },
+  uf(d) {
+    uF = d.uf;
+  },
+  sort(d) {
+    sortK = d.sort;
+  },
+  sf(d) {
+    siteF = d.sf;
+  },
+  if(d) {
+    intF = d.if;
+  },
+  lf(d) {
+    logF = d.lf;
+  },
+  sys(d) {
+    G.sel = +d.sys;
+  },
+  q(d, p) {
+    p.quotas[d.q] = clamp((p.quotas[d.q] || 0) + +d.d, 0, 20);
+    markChange();
+    note('Effectif cible : ' + UT[d.q].np.toLowerCase() + ' ' + p.quotas[d.q]);
+  },
+};
+/* correction d'une alerte, fermeture du rapport d'absence, galaxie suivante : renvoie vrai si le clic est traité */
+function clickSpecial(d) {
+  if (d.next) {
+    nextGalaxy();
+    return true;
+  }
+  if (d.fix == null && !d.away) return false;
+  if (d.away) AWAY = null;
+  else if (FIX[+d.fix]) {
+    FIX[+d.fix]();
+    markChange('Correction appliquée');
+  }
+  dirty = true;
+  render();
+  return true;
+}
 pn.addEventListener('click', e => {
   const b = e.target.closest(
     '[data-uf],[data-sort],[data-sf],[data-if],[data-lf],[data-sys],[data-q],[data-fix],[data-sur],[data-buy],[data-upp],[data-keep],[data-autoq],[data-away],[data-next]',
   );
-  if (!b) return;
-  const d = b.dataset,
-    p = P();
-  if (d.fix != null) {
-    const f = FIX[+d.fix];
-    if (f) {
-      f();
-      markChange('Correction appliquée');
-    }
-    dirty = true;
-    render();
-    return;
-  }
-  if (d.away) {
-    AWAY = null;
-    dirty = true;
-    render();
-    return;
-  }
-  if (d.next) {
-    nextGalaxy();
-    return;
-  }
-  if (d.keep) {
-    p.keep = clamp(Math.round((keepOf(p) + +d.keep / 100) * 100) / 100, 0.2, 0.95);
-    note('Réserve protégée : ' + Math.round(p.keep * 100) + ' %');
-  } else if (d.autoq) {
-    p.autoQ = d.autoq === '1';
-    markChange();
-    note('Croissance automatique ' + (p.autoQ ? 'activée' : 'désactivée'));
-  } else if (d.sur) {
-    p.surplus = d.sur;
-    p.keep = null;
-    note('Excédents : ' + b.textContent);
-  } else if (d.buy) {
-    const r = buyUp(p, d.buy, true);
-    note(r ? 'Impossible : ' + r : 'Amélioration achetée');
-  } else if (d.upp) {
-    p.upPrio = d.upp;
-    note('Type prioritaire : ' + UT[d.upp].np.toLowerCase());
-  } else if (d.uf) {
-    uF = d.uf;
-  } else if (d.sort) {
-    sortK = d.sort;
-  } else if (d.sf) {
-    siteF = d.sf;
-  } else if (d.if) {
-    intF = d.if;
-  } else if (d.lf) {
-    logF = d.lf;
-  } else if (d.sys != null) {
-    G.sel = +d.sys;
-  } else if (d.q) {
-    p.quotas[d.q] = clamp((p.quotas[d.q] || 0) + +d.d, 0, 20);
-    markChange();
-    note('Effectif cible : ' + UT[d.q].np.toLowerCase() + ' ' + p.quotas[d.q]);
-  }
+  if (!b || clickSpecial(b.dataset)) return;
+  const action = Object.keys(CLICKS).find(k => b.dataset[k] != null);
+  if (action) CLICKS[action](b.dataset, P(), b);
   dirty = true;
   render();
 });
