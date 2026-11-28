@@ -201,6 +201,17 @@ test('tutoriel : quatorze étapes, chacune allume la barre et produit un texte l
   assert.equal(S.ev('speed'), 1);
 });
 
+test('tutoriel : la légende masquée pendant la visite revient à la fermeture', () => {
+  const S = partie(11, 5);
+  assert.equal(S.ev('legOpen'), true);
+  S.ev('tutOpen()');
+  assert.equal(S.ev('legOpen'), false);
+  S.ev('tutClose()');
+  assert.equal(S.ev('legOpen'), true);
+  S.ev("$('legBtn').onclick(); tutOpen(); tutClose()");
+  assert.equal(S.ev('legOpen'), false, 'une légende fermée par le joueur reste fermée');
+});
+
 test('pages : chaque page se construit sans « undefined » ni « NaN », à tout moment de la partie', () => {
   for (const [seed, cycles] of [
     [11, 0],

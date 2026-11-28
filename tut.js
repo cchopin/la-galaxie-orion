@@ -114,6 +114,7 @@ const TUT = [
 let tutOn = false,
   tutI = 0,
   tutSpeed = 1,
+  tutLegend = false,
   tutT = 0;
 function tutOpen() {
   tutOn = true;
@@ -121,6 +122,7 @@ function tutOpen() {
   tutSpeed = speed;
   speed = 0;
   paintSpeed();
+  tutLegend = legOpen;
   if (legOpen) $('legBtn').onclick();
   paintTut();
   window.scrollTo && window.scrollTo({ top: 0 });
@@ -130,6 +132,7 @@ function tutClose() {
   $('tut').hidden = true;
   speed = tutSpeed || 1;
   paintSpeed();
+  if (tutLegend && !legOpen) $('legBtn').onclick();
   try {
     localStorage.setItem('orionTut', '1');
   } catch (e) {}
