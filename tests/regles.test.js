@@ -1,0 +1,465 @@
+// Règles de la simulation hors décisions : objectifs, gisements, améliorations, exploration, pirates, campagne, victoires.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { loadSim } = require('./load.js');
+
+const fresh = (seed = 7, lvl, leg) => {
+  const S = loadSim();
+  S.newGame(seed, lvl, leg);
+  return S;
+};
+const proche = (a, b, m) => assert.ok(Math.abs(a - b) < 1e-9, (m || '') + ' : ' + a + ' au lieu de ' + b);
+const inconnu = S => S.G.sys.find(s => !S.G.emp[0].intel[s.id] && s.owner === null);
+
+/* ---------- objectifs ---------- */
+test('objectifs : quatre actifs, récompense versée une seule fois, le suivant prend la place', () => {
+  const S = fresh(),
+    p = S.G.emp[0];
+  assert.deepEqual([...S.ev('objActive(G.emp[0])')], [0, 1, 2, 3]);
+  for (const s of S.G.sys.filter(x => x.owner === null).slice(0, 2)) s.owner = 0;
+  const metal = p.res.metal;
+  S.ev('objectives()');
+  assert.equal(p.res.metal, metal + 150, 'posséder 3 colonies rapporte 150 métal');
+  assert.equal(p.obj, 1);
+  assert.deepEqual([...S.ev('objActive(G.emp[0])')], [0, 2, 3, 4]);
+  S.ev('objectives()');
+  assert.equal(p.res.metal, metal + 150);
+});
+
+test('objectifs : chaque objectif a une mesure, un seuil et une récompense', () => {
+  const S = fresh(),
+    p = S.G.emp[0];
+  for (const o of S.OBJ) {
+    assert.ok(o.n && o.v > 0);
+    assert.ok(Number.isFinite(o.f(p)), o.n);
+    for (const k in o.r) assert.ok(S.RES.includes(k) && o.r[k] > 0);
+  }
+});
+
+/* ---------- extraction et gisements ---------- */
+const auTravail = S => {
+  const p = S.G.emp[0],
+    u = S.units(p, 'ext')[0],
+    s = S.G.sys[p.cap],
+    site = s.sites.find(x => x.t === 'ast');
+  Object.assign(u, { m: { k: 'mine', to: s.id }, cr: 'metal', path: [], cargo: 0 });
+  return { p, u, s, site, aiExt: S.ev('aiExt') };
+};
+
+test('extraction : 5 par cycle sur un gisement plein, plus lente quand il s’épuise', () => {
+  const S = fresh(),
+    { p, u, site, aiExt } = auTravail(S);
+  const plein = site.amt;
+  aiExt(u, p);
+  proche(u.cargo, 5, 'cargaison');
+  proche(site.amt, plein - 5, 'réserve');
+  site.amt = site.max * 0.1;
+  u.cargo = 0;
+  aiExt(u, p);
+  proche(u.cargo, 5 * (0.3 + 0.07), 'cadence réduite');
+  p.tech.extr = 2;
+  site.amt = site.max;
+  u.cargo = 0;
+  aiExt(u, p);
+  proche(u.cargo, 7, 'cadence avec extraction niveau 2');
+});
+
+test('extraction : retour au dépôt au taux de remplissage fixé, puis livraison', () => {
+  const S = fresh(),
+    { p, u, aiExt } = auTravail(S);
+  p.prof.ext.fill = 40;
+  let cycles = 0;
+  while (u.m.k === 'mine' && cycles < 20) {
+    aiExt(u, p);
+    cycles++;
+  }
+  assert.equal(cycles, 5, 'un peu moins de 5 par cycle : le seuil de 20 est franchi au cinquième');
+  assert.deepEqual({ ...u.m }, { k: 'retour', why: 'plein' });
+  const metal = p.res.metal,
+    charge = u.cargo;
+  assert.ok(charge >= 20 && charge < 25);
+  aiExt(u, p);
+  proche(p.res.metal, metal + charge, 'stock');
+  proche(p.stats.deliv.metal, charge, 'livraison comptée');
+  assert.equal(S.sx(p).trips, 1);
+  assert.equal(u.cargo, 0);
+});
+
+test('extraction : la soute ne dépasse jamais sa capacité', () => {
+  const S = fresh(),
+    { p, u, aiExt } = auTravail(S);
+  p.prof.ext.fill = 100;
+  u.cargo = S.extCap(p) - 2;
+  aiExt(u, p);
+  assert.equal(u.cargo, S.extCap(p));
+});
+
+test('extraction : fuite devant une menace selon la doctrine', () => {
+  for (const [menace, attendu] of [
+    ['fuir', 'retour'],
+    ['continuer', 'mine'],
+  ]) {
+    const S = fresh(),
+      { p, u, s, aiExt } = auTravail(S);
+    p.prof.ext.menace = menace;
+    S.spawn(S.G.emp[4], 'pir', s.id);
+    aiExt(u, p);
+    assert.equal(u.m.k, attendu);
+  }
+});
+
+test('gisements : régénération tous les 5 cycles, plus rapide quand la réserve est basse, plafonnée', () => {
+  const S = fresh(),
+    site = S.G.sys[S.G.emp[0].cap].sites.find(x => x.t === 'ast');
+  site.amt = site.max / 2;
+  S.G.tick = 6;
+  S.ev('regenSites()');
+  assert.equal(site.amt, site.max / 2);
+  S.G.tick = 10;
+  S.ev('regenSites()');
+  proche(site.amt, site.max / 2 + 0.9 * 5 * 1.1, 'régénération');
+  site.amt = site.max - 1;
+  S.ev('regenSites()');
+  assert.equal(site.amt, site.max);
+});
+
+test('station minière : produit sur chaque gisement de la colonie et entame la réserve à moitié', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    s = S.G.sys[p.cap],
+    avant = s.sites.map(x => x.amt);
+  s.bld.mine = 1;
+  S.ev('economy')(p);
+  s.sites.forEach((x, i) => proche(x.amt, avant[i] - 0.75, 'réserve de ' + x.t));
+  proche(p.fa.metal.mines, 1.5, 'métal des mines');
+});
+
+/* ---------- améliorations ---------- */
+test('améliorations : achat automatique du type prioritaire au-dessus de la réserve de 30 %', () => {
+  const S = fresh(),
+    p = S.G.emp[0];
+  p.surplus = 'ameliorations';
+  S.G.tick = 6;
+  for (const k of S.RES) p.res[k] = S.stockCap(p, k);
+  p.res.metal = 140 + S.stockCap(p, 'metal') * 0.3 - 1;
+  S.surplus(p);
+  assert.equal(p.up.ext, 0, 'réserve insuffisante');
+  p.res.metal += 1;
+  S.surplus(p);
+  assert.equal(p.up.ext, 1);
+  assert.equal(p.gate.pts.metal, 0, 'rien pour la porte en mode améliorations');
+});
+
+test('améliorations : les unités en service gagnent 15 % de résistance en gardant leur état', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    u = S.units(p, 'gar')[0];
+  u.hp = u.max / 2;
+  Object.assign(p.res, { metal: 300, energie: 300, credits: 300 });
+  S.buyUp(p, 'gar', true);
+  proche(u.max, S.UT.gar.hp * 1.15, 'maximum');
+  proche(u.hp, u.max / 2, 'points de vie');
+  proche(S.spawn(p, 'gar', p.cap).max, S.UT.gar.hp * 1.15, 'nouvelle unité');
+});
+
+/* ---------- exploration ---------- */
+const eclaireur = (S, eq) => {
+  const p = S.G.emp[0],
+    u = S.units(p, 'exp')[0];
+  u.eq = eq;
+  return { p, u, exploreAt: S.ev('exploreAt'), upload: S.ev('upload') };
+};
+
+test('exploration : hors réseau, l’observation reste à bord jusqu’au retour', () => {
+  const S = fresh(),
+    { p, u, exploreAt, upload } = eclaireur(S, 'sci'),
+    s = inconnu(S);
+  s.sites = [{ t: 'ast', amt: 300, max: 300 }];
+  u.loc = s.id;
+  exploreAt(u, p);
+  assert.equal(p.intel[s.id], undefined);
+  assert.equal(u.pend.length, 1);
+  assert.equal(u.pend[0].disc, true);
+  assert.equal(u.found, 1);
+  S.G.tick = 12;
+  u.loc = p.cap;
+  upload(u, p);
+  assert.equal(p.intel[s.id].seen, 0, 'le rapport garde la date de l’observation');
+  assert.equal(u.pend.length, 0);
+  assert.equal(u.found, 0);
+  assert.equal(S.sx(p).reports, 1);
+  assert.equal(S.sx(p).disc, 1);
+});
+
+test('exploration : dans le réseau, l’information est immédiate', () => {
+  const S = fresh(),
+    { p, u, exploreAt } = eclaireur(S, 'sci'),
+    voisin = S.G.adj[p.cap][0];
+  S.G.tick = 9;
+  u.loc = voisin;
+  exploreAt(u, p);
+  assert.equal(p.intel[voisin].seen, 9);
+  assert.equal(u.pend.length, 0);
+});
+
+test('exploration : un rapport plus ancien ne remplace pas une information plus récente', () => {
+  const S = fresh(),
+    { p, u, exploreAt, upload } = eclaireur(S, 'sci'),
+    s = inconnu(S);
+  u.loc = s.id;
+  exploreAt(u, p);
+  S.G.tick = 20;
+  S.ev('observe')(p, s.id, true);
+  u.loc = p.cap;
+  upload(u, p);
+  assert.equal(p.intel[s.id].seen, 20);
+  assert.equal(S.sx(p).reports, 0);
+});
+
+test('exploration : le cartographe relève aussi les systèmes voisins', () => {
+  const S = fresh(),
+    { p, u, exploreAt } = eclaireur(S, 'carto'),
+    s = inconnu(S),
+    voisins = S.G.adj[s.id].filter(a => !p.intel[a]);
+  u.loc = s.id;
+  exploreAt(u, p);
+  assert.equal(u.pend.length, 1 + voisins.length);
+  assert.equal(u.found, 1 + voisins.length);
+});
+
+test('exploration : le diplomate améliore la relation au premier contact seulement', () => {
+  const S = fresh(),
+    { p, u, exploreAt } = eclaireur(S, 'diplo'),
+    o = S.G.emp[2],
+    rel = p.rel[2];
+  u.loc = o.cap;
+  exploreAt(u, p);
+  assert.equal(p.rel[2], rel + 15);
+  assert.equal(o.rel[0], rel + 15);
+  exploreAt(u, p);
+  assert.equal(p.rel[2], rel + 15);
+});
+
+test('exploration : épave, anomalie et gisement riche remontent en décisions au rapport', () => {
+  const S = fresh(),
+    { p, u, exploreAt, upload } = eclaireur(S, 'sci'),
+    s = inconnu(S);
+  s.sites = [{ t: 'ast', amt: 800, max: 800 }, { t: 'epa' }, { t: 'ano' }];
+  u.loc = s.id;
+  exploreAt(u, p);
+  assert.equal(S.G.dec.length, 0, 'rien tant que le rapport n’est pas remonté');
+  u.loc = p.cap;
+  upload(u, p);
+  assert.equal(
+    S.G.dec
+      .map(d => d.k)
+      .sort()
+      .join(),
+    'anomalie,epave,gisement',
+  );
+  assert.ok(s.looted && s.studied);
+  u.loc = s.id;
+  exploreAt(u, p);
+  u.loc = p.cap;
+  upload(u, p);
+  assert.equal(S.G.dec.length, 3, 'une épave et une anomalie ne sont signalées qu’une fois');
+});
+
+test('exploration : seul un scientifique analyse une anomalie', () => {
+  const S = fresh(),
+    { p, u, exploreAt } = eclaireur(S, 'carto'),
+    s = inconnu(S);
+  s.sites = [{ t: 'ano' }];
+  u.loc = s.id;
+  exploreAt(u, p);
+  assert.ok(!s.studied);
+});
+
+test('exploration : retour au réseau après le nombre de découvertes fixé par la doctrine', () => {
+  const S = fresh(),
+    { p, u } = eclaireur(S, 'sci');
+  p.prof.exp.retour = 2;
+  u.found = 2;
+  u.loc = inconnu(S).id;
+  u.path = [];
+  u.m = null;
+  S.ev('aiExp')(u, p);
+  assert.deepEqual({ ...u.m }, { k: 'retour', why: 'rapport' });
+  assert.ok(u.path.length > 0);
+});
+
+/* ---------- pirates ---------- */
+const repaires = S => S.G.sys.filter(s => s.repaire);
+
+test('pirates : deux repaires au départ, loin des capitales', () => {
+  for (const seed of [3, 7, 21]) {
+    const S = fresh(seed);
+    assert.equal(repaires(S).length, 2);
+    for (const s of repaires(S)) assert.ok(s.owner === null && s.lairHp === 40);
+  }
+});
+
+test('pirates : chaque repaire arme un pillard tous les 34 cycles, trois au plus au début', () => {
+  const S = fresh(),
+    P = S.G.emp[4];
+  for (const t of [34, 68, 102, 136, 170]) {
+    S.G.tick = t;
+    S.ev('pirates()');
+    for (const u of S.units(P)) u.path = [];
+  }
+  for (const s of repaires(S)) assert.equal(S.units(P).filter(u => u.home === s.id).length, 3);
+  S.G.tick = 33;
+  const n = S.units(P).length;
+  S.ev('pirates()');
+  assert.equal(S.units(P).length, n);
+});
+
+test('pirates : les pillards se renforcent avec le temps', () => {
+  const S = fresh();
+  S.G.tick = 600;
+  S.ev('pirates()');
+  const u = S.units(S.G.emp[4])[0];
+  proche(u.max, 9 + 6, 'points de vie au cycle 600');
+});
+
+test('pirates : un repaire assiégé sans défenseur tombe et rapporte 150 crédits', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    s = repaires(S)[0];
+  for (let i = 0; i < 4; i++) S.spawn(p, 'ass', s.id);
+  const credits = p.res.credits;
+  let cycles = 0;
+  while (s.repaire && cycles < 50) {
+    S.ev('combat()');
+    cycles++;
+  }
+  assert.equal(cycles, 9, '40 points à 4,8 par cycle');
+  assert.equal(p.res.credits, credits + 150);
+  assert.equal(p.stats.lairs, 1);
+});
+
+test('pirates : un nouveau repaire apparaît quand tous sont détruits', () => {
+  const S = fresh();
+  for (const s of repaires(S)) s.repaire = false;
+  S.G.tick = 79;
+  S.ev('pirates()');
+  assert.equal(repaires(S).length, 0);
+  S.G.tick = 80;
+  S.ev('pirates()');
+  assert.equal(repaires(S).length, 1);
+});
+
+test('pirates : une colonie sans défenseur est pillée et abîmée, jamais capturée', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    s = S.G.sys.find(x => x.owner === null && !x.repaire);
+  Object.assign(s, { owner: 0, pop: 1, def: 0, integ: 100 });
+  S.spawn(S.G.emp[4], 'pir', s.id);
+  const credits = p.res.credits;
+  S.ev('combat()');
+  assert.equal(s.integ, 98);
+  assert.equal(p.res.credits, credits - 4);
+  assert.equal(s.owner, 0);
+});
+
+/* ---------- combat et capture ---------- */
+test('siège : une colonie défendue par une unité armée ne perd ni défense ni intégrité', () => {
+  const S = fresh(),
+    [p, o] = S.G.emp;
+  p.status[1] = o.status[0] = 'guerre';
+  const s = S.G.sys[o.cap];
+  for (let i = 0; i < 3; i++) S.spawn(p, 'ass', s.id);
+  S.spawn(o, 'gar', s.id);
+  const def = s.def;
+  S.ev('colonySiege')(
+    S.G.units.filter(u => u.loc === s.id),
+    s,
+  );
+  assert.equal(s.def, def);
+  assert.equal(s.integ, 100);
+});
+
+test('siège : sans défenseur, la défense fond puis la colonie est capturée', () => {
+  const S = fresh(),
+    [p, o] = S.G.emp;
+  p.status[1] = o.status[0] = 'guerre';
+  const s = S.G.sys[o.cap];
+  for (const u of S.units(o)) u.dead = 1;
+  for (let i = 0; i < 3; i++) S.spawn(p, 'ass', s.id);
+  s.def = 0.5;
+  const us = S.G.units.filter(u => !u.dead && u.loc === s.id),
+    pop = s.pop;
+  S.ev('colonySiege')(us, s);
+  proche(s.def, 0.08, '3 assauts retirent 0,42 de défense par cycle');
+  assert.equal(s.owner, 1);
+  assert.equal(s.integ, 94);
+  S.ev('colonySiege')(us, s);
+  assert.equal(s.owner, 0);
+  proche(s.pop, pop * 0.6, 'population après capture');
+});
+
+/* ---------- campagne ---------- */
+test('campagne : héritage plafonné à huit victoires', () => {
+  const a = fresh(9, 0, 0),
+    b = fresh(9, 0, 20);
+  assert.equal(b.G.emp[0].res.metal - a.G.emp[0].res.metal, 320);
+  assert.equal(b.G.emp[0].res.energie - a.G.emp[0].res.energie, 200);
+  assert.equal(b.G.emp[0].res.credits - a.G.emp[0].res.credits, 160);
+  assert.equal(b.G.emp[1].res.metal, a.G.emp[1].res.metal, 'les rivaux n’héritent de rien');
+});
+
+test('campagne : effectif des rivaux +1 par niveau jusqu’à 6, porte jamais sous 85 % du coût', () => {
+  const S = fresh(9, 0, 0),
+    [p, o] = S.G.emp,
+    base = S.maxUnits(o);
+  proche(S.gateNeed(o, 'metal'), S.GATE[0].metal * 1.3, 'niveau 0');
+  S.G.lvl = 4;
+  assert.equal(S.maxUnits(o), base + 4);
+  assert.equal(S.maxUnits(p), base, 'la Ligue n’a pas de bonus');
+  proche(S.gateNeed(o, 'metal'), S.GATE[0].metal * 1.06, 'niveau 4');
+  S.G.lvl = 12;
+  assert.equal(S.maxUnits(o), base + 6);
+  proche(S.gateNeed(o, 'metal'), S.GATE[0].metal * 0.85, 'niveau 12');
+  proche(S.gateNeed(p, 'metal'), S.GATE[0].metal, 'coût de la Ligue');
+});
+
+test('campagne : la même graine donne la même galaxie à tous les niveaux', () => {
+  const a = fresh(9, 0, 0),
+    b = fresh(9, 5, 3);
+  const plan = S => JSON.stringify([S.G.sys.map(s => [s.x, s.y, s.n, s.sites.length]), S.G.lanes]);
+  assert.equal(plan(a), plan(b));
+});
+
+/* ---------- victoires ---------- */
+test('victoire par domination à 60 % des systèmes', () => {
+  const S = fresh(),
+    seuil = Math.ceil(S.G.sys.length * 0.6),
+    libres = S.G.sys.filter(s => s.owner === null);
+  for (const s of libres.slice(0, seuil - 2)) Object.assign(s, { owner: 0, pop: 1, def: 1 });
+  S.ev('checkEnd()');
+  assert.equal(S.G.winner, null);
+  Object.assign(libres[seuil - 2], { owner: 0, pop: 1, def: 1 });
+  S.ev('checkEnd()');
+  assert.deepEqual({ ...S.G.winner }, { e: 0, k: 'Domination', t: 0 });
+});
+
+test('victoire par ascension quand les six domaines sont au niveau 6', () => {
+  const S = fresh(),
+    o = S.G.emp[2];
+  for (const t of S.TECH) o.tech[t.k] = 6;
+  o.tech.capt = 5;
+  S.ev('checkEnd()');
+  assert.equal(S.G.winner, null);
+  o.tech.capt = 6;
+  S.ev('checkEnd()');
+  assert.deepEqual({ ...S.G.winner }, { e: 2, k: 'Ascension', t: 0 });
+});
+
+test('défaite par anéantissement : le vainqueur est le rival au meilleur score', () => {
+  const S = fresh();
+  S.G.emp[0].alive = false;
+  S.G.sys.filter(s => s.owner === null)[0].owner = 3;
+  S.ev('checkEnd()');
+  assert.equal(S.G.winner.k, 'Anéantissement');
+  assert.equal(S.G.winner.e, 3);
+});
