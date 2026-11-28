@@ -83,3 +83,35 @@ Conséquences à préparer dès maintenant :
 - Le rendu actuel recalcule 1 152 pixels à chaque image. Sur l'appareil, il faudra soit un élément bitmap plein écran rafraîchi lentement, soit des vues recomposées en éléments. Séparer dans `bar.js` le contenu d'une vue de son tracé prépare les deux voies.
 - Entrées : molette (`encoder`), clic (`ok`), `start`, `back`, ce qui correspond aux quatre commandes déjà simulées.
 - `sim.js` reste sans DOM ; la batterie mesure déjà la taille de l'état et le temps par cycle.
+
+### Firmware VeryBUSY : une voie de portage plus directe
+
+Dépôt lu le 28 novembre 2026 : [VeryBUSY](https://code.mccullough.dev/christian/VeryBUSY), version r17, firmware alternatif bâti sur le firmware officiel 1.4.1 (« tout ce qui existe d'origine fonctionne encore »). Licence GPLv2 ou ultérieure pour le code du firmware ; une application qui se contente d'appeler son API n'en hérite pas.
+
+Ce qu'il apporte au portage, relevé dans le README, la documentation et l'exemple `app.busy.hello` :
+
+| Besoin d'Orion | Firmware officiel | VeryBUSY |
+|---|---|---|
+| Afficher la barre 72x16 | Éléments (texte, rectangles, bitmaps) envoyés par requête, une à la fois | `busy.display.drawPixels("front", pixels, 72, 16)` : une image complète, un entier 0xRRGGBB par pixel |
+| Commandes | `listen("input", …)` : `encoder`, `ok`, `start`, `back` | `busy.input.onButton(event)` : touches `up` et `down` pour la molette, appui court ou long |
+| Écran arrière | Non utilisé | `busy.display.setText("back", …)`, environ 19 caractères par ligne : place pour le cycle, le classement, la décision en attente |
+| Voyants | Non utilisés | `busy.lights.setColor` : alerte ou guerre |
+| Boucle | `setInterval` | `setInterval`, arrêté automatiquement par Back ; l'exemple anime à 60 ms par image |
+| Mise au point | Paquet à installer | Console JavaScript dans l'interface web, éditeur de fichiers sur l'appareil, journal en direct, rapport de plantage |
+| Autres voies | JavaScript seulement | Applications natives `.fap` en C et MicroPython, avec le même lanceur |
+
+Conséquences :
+
+- Le rendu de `bar.js` se porte tel quel. Le tampon de la barre est déjà une image 72x16 ; `framePixels()` la livre au format de `drawPixels`, dans un tableau alloué une seule fois. Le chantier « recomposer chaque vue en éléments » disparaît.
+- Les quatre commandes simulées (`wheelB`, `clickB`, `startB`, `backB`) se branchent directement sur `onButton`.
+- La contrainte de mémoire reste entière et devient le vrai sujet : le tas JavaScript va de 128 à 512 Kio (`heap_size_kib`), et l'exemple prévient qu'allouer un tableau par image sur un petit tas fait planter le firmware. L'état de jeu pèse 183 Kio en JSON ; il faut le réduire (historique `G.stat`, journal, renseignement) avant tout essai sur l'appareil, et traquer les allocations par image dans `bar.js` (tableaux de couleurs créés à chaque appel de `px`).
+- La simulation ne tient peut-être pas dans 512 Kio avec le moteur JerryScript. Si c'est le cas, VeryBUSY offre un repli que le firmware officiel n'a pas : une application native `.fap`, comme son Tower Defense ou son Doom, au prix d'une réécriture en C.
+
+Points à vérifier avant de s'y fier :
+
+- Stockage persistant : le README dit que les scripts n'accèdent qu'à `busy.display`, `busy.input`, `busy.lights` et `busy.device`. La présence de `localStorage`, nécessaire à la sauvegarde, reste à confirmer sur l'appareil.
+- Niveau du langage accepté par JerryScript 3.0 : l'exemple est écrit en ES5 (`var`, fonctions classiques). `sim.js` et `bar.js` utilisent des fonctions fléchées, la décomposition et `const` ; une transpilation sera sans doute nécessaire.
+- Cadence réelle de `drawPixels` et coût du rendu d'une image en JavaScript sur le microcontrôleur.
+- Dépendance : le jeu ne tournerait que sur une barre flashée avec VeryBUSY. À décider : viser ce firmware seul, ou garder aussi un rendu par éléments pour le firmware officiel.
+
+Ordre conseillé pour le portage, quand il sera lancé : mesurer d'abord la mémoire d'une partie dans JerryScript sur ordinateur, réduire l'état en conséquence, puis porter le rendu par `drawPixels` et les commandes, et enfin la sauvegarde.

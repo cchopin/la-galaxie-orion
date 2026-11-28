@@ -57,6 +57,23 @@ test('barre : chaque vue produit un tampon de 72x16 sans exception', () => {
   }
 });
 
+test('barre : framePixels livre 1 152 entiers 0xRRGGBB dans un tableau réutilisé', () => {
+  const S = partie(11, 200);
+  S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; setView(0); barFrame(0.2)');
+  const a = S.ev('framePixels()'),
+    buf = S.ev('buf');
+  assert.equal(a.length, L * H);
+  let allumes = 0;
+  for (let i = 0; i < a.length; i++) {
+    assert.ok(Number.isInteger(a[i]) && a[i] >= 0 && a[i] <= 0xffffff, 'pixel ' + i + ' : ' + a[i]);
+    assert.equal(a[i] >> 16, Math.min(255, Math.max(0, buf[i * 3])) | 0, 'composante rouge du pixel ' + i);
+    if (a[i]) allumes++;
+  }
+  assert.ok(allumes > 0);
+  S.ev('barFrame(0.2)');
+  assert.equal(S.ev('framePixels()'), a, 'le même tableau est réécrit, aucune allocation par image');
+});
+
 test('barre : la rotation automatique enchaîne les cinq vues', () => {
   const S = partie(11, 200);
   S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; setView(0)');

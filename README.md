@@ -60,4 +60,4 @@ Les autres fichiers restent des scripts concaténés, pour deux raisons :
 
 ## Portage sur la BUSY Bar
 
-À préparer, pas encore commencé. Les contraintes vérifiées dans la documentation officielle et leurs conséquences sont dans `docs/plan.md`. Points d'attention suivis par la batterie : taille de l'état (environ 183 Kio en JSON aujourd'hui, pour un tas de 128 à 512 Kio) et temps par cycle.
+À préparer, pas encore commencé. Les contraintes vérifiées dans la documentation officielle et leurs conséquences sont dans `docs/plan.md`, ainsi que la voie ouverte par le firmware alternatif VeryBUSY, dont l'API JavaScript affiche une image complète de 72x16 pixels : `framePixels()` dans `bar.js` livre déjà l'image de la barre à ce format. Points d'attention suivis par la batterie : taille de l'état (environ 183 Kio en JSON aujourd'hui, pour un tas de 128 à 512 Kio) et temps par cycle.
