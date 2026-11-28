@@ -121,6 +121,18 @@ function rangJoueur(S) {
   return L.findIndex(x => x.id === 0) + 1;
 }
 
+/* avancement de l'empire le plus avancé sur chaque voie de victoire, de 0 à 1 */
+function avancement(S) {
+  const G = S.G,
+    E = G.emp.slice(0, 4).filter(e => e.alive),
+    max = f => Math.max(0, ...E.map(f));
+  return {
+    domination: max(e => S.own(e).length) / Math.ceil(G.sys.length * S.ev('PART_DOMINATION')),
+    ascension: max(e => S.TECH.reduce((a, t) => a + e.tech[t.k], 0)) / (S.TECH.length * S.ev('TMAX')),
+    porte: max(e => e.gate.ph) / S.GATE.length,
+  };
+}
+
 /* message de blocage générique : chiffres et noms de systèmes remplacés */
 function genericite(S, m) {
   let r = m.replace(/\d+/g, 'N');
@@ -205,6 +217,11 @@ function jouer(seed, profil, maxCycles) {
     rang: rangJoueur(S),
     premiereColonie,
     colonies: S.own(p).length,
+    voies: avancement(S),
+    guerres: S.ev('G.log.filter(l => /déclare la guerre/.test(l.m)).length'),
+    captures: G()
+      .emp.slice(0, 4)
+      .reduce((a, e) => a + S.sx(e).capt, 0),
     decisions: creations.length,
     decisionsPar1000: (creations.length * 1000) / Math.max(1, fin),
     parType,
@@ -309,6 +326,28 @@ function resume(R, opts) {
         ) +
         '.',
     );
+  out.push('');
+  out.push(
+    'Avancement de l’empire le plus avancé sur chaque voie en fin de partie (médiane, puis quartiles) :',
+  );
+  out.push('');
+  for (const [k, nom] of [
+    ['domination', 'Domination'],
+    ['ascension', 'Ascension'],
+    ['porte', 'Porte stellaire'],
+  ]) {
+    const v = R.map(r => r.voies[k]);
+    out.push(
+      '- ' + nom + ' : ' + pc(med(v)) + ' (' + pc(quantile(v, 0.25)) + ' à ' + pc(quantile(v, 0.75)) + ').',
+    );
+  }
+  out.push(
+    '- Guerres déclarées par partie : médiane ' +
+      f1(med(R.map(r => r.guerres))) +
+      ' ; colonies capturées par partie : médiane ' +
+      f1(med(R.map(r => r.captures))) +
+      '.',
+  );
   out.push('');
   out.push('## Décisions');
   out.push('');

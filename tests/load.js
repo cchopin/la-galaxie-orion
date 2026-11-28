@@ -16,11 +16,22 @@ const EXPORTS =
 /* ev évalue une expression dans la portée de la simulation : accès aux fonctions internes sans allonger la liste */
 const PIED = `\nthis.S={${EXPORTS},ev:__s=>eval(__s),get G(){return G},set G(v){G=v}};`;
 
+/* réglages d'essai : ORION_REGLAGES='{"PART_DOMINATION":0.5}' remplace la valeur de constantes d'équilibrage
+   au chargement, pour comparer des variantes avec la batterie sans modifier sim.js */
+function regler(src) {
+  const reglages = JSON.parse(process.env.ORION_REGLAGES || '{}');
+  for (const [nom, valeur] of Object.entries(reglages)) {
+    const motif = new RegExp('\\b' + nom + ' = [^\\n]*?(?=[,;]( //[^\\n]*)?\\n)');
+    if (!motif.test(src)) throw new Error('constante introuvable : ' + nom);
+    src = src.replace(motif, nom + ' = ' + JSON.stringify(valeur));
+  }
+  return src;
+}
 /* sondes : code facultatif exécuté après sim.js, dans le même contexte (instrumentation des outils de mesure) */
 function loadSim(sondes = '') {
   const ctx = { console, Math };
   vm.createContext(ctx);
-  vm.runInContext(lire('sim.js') + '\n' + sondes + PIED, ctx);
+  vm.runInContext(regler(lire('sim.js')) + '\n' + sondes + PIED, ctx);
   ctx.S.ctx = ctx;
   return ctx.S;
 }
