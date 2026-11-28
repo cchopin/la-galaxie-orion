@@ -63,6 +63,27 @@ test('historique : une sauvegarde antérieure, en liste d’objets, est converti
   assert.equal(S.G.tick, 40, 'la partie en cours n’est pas remplacée');
 });
 
+test('journal : longueurs réglables par l’hôte, sans effet sur la partie', () => {
+  const page = run(7, 600),
+    barre = run(7, 600, S => S.ev('setLimits')({ log: 30, rep: 10, jalons: 5 }));
+  assert.ok(page.G.log.length > 30 && page.G.log.length <= 300);
+  assert.equal(barre.G.log.length, 30);
+  assert.ok(barre.G.emp[0].rep.length <= 10);
+  assert.ok(barre.G.jalons.length <= 5 && barre.G.jalons[0].s === 'DEPART');
+  assert.equal(barre.G.logN, page.G.logN, 'le compteur de lignes ne dépend pas de la longueur gardée');
+  assert.equal(hash(page.G), hash(barre.G));
+});
+
+test('journal : une sauvegarde antérieure perd ses marqueurs « déjà vu » et reçoit le compteur de lignes', () => {
+  const S = run(7, 60),
+    ancien = JSON.parse(JSON.stringify(S.G));
+  delete ancien.logN;
+  ancien.log.forEach(l => (l._s = 1));
+  const migre = S.ev('migrateState')(ancien);
+  assert.equal(migre.logN, migre.log.length);
+  assert.ok(migre.log.every(l => !('_s' in l)));
+});
+
 test('poids de l’état : la sauvegarde reste sous 140 Kio après 1 500 cycles', () => {
   const S = run(1000, 1500),
     m = mesurer(S.G);

@@ -48,7 +48,7 @@ const NOMS_VUES = ['Carte', 'Système', 'Notifications', 'Troupes', 'Ressources'
 test('barre : chaque vue produit un tampon de 72x16 sans exception', () => {
   for (const cycles of [0, 300, 900]) {
     const S = partie(11, cycles);
-    S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []');
+    S.ev('markSeen(); G.dec = []');
     for (let v = 0; v < 5; v++) {
       S.ev(`cine = null; notifQ.length = 0; setView(${v}); navT = 60`);
       images(S, 60, 0.3, NOMS_VUES[v] + ' au cycle ' + cycles);
@@ -59,7 +59,7 @@ test('barre : chaque vue produit un tampon de 72x16 sans exception', () => {
 
 test('barre : framePixels livre 1 152 entiers 0xRRGGBB dans un tableau réutilisé', () => {
   const S = partie(11, 200);
-  S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; setView(0); barFrame(0.2)');
+  S.ev('markSeen(); G.dec = []; setView(0); barFrame(0.2)');
   const a = S.ev('framePixels()'),
     buf = S.ev('buf');
   assert.equal(a.length, L * H);
@@ -76,7 +76,7 @@ test('barre : framePixels livre 1 152 entiers 0xRRGGBB dans un tableau réutilis
 
 test('barre : la rotation automatique enchaîne les cinq vues', () => {
   const S = partie(11, 200);
-  S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; setView(0)');
+  S.ev('markSeen(); G.dec = []; setView(0)');
   const vues = new Set();
   for (let i = 0; i < 400; i++) {
     S.ev('barFrame(0.25)');
@@ -88,7 +88,7 @@ test('barre : la rotation automatique enchaîne les cinq vues', () => {
 
 test('barre : la vue système affiche chaque système connu et un écran pour un système inconnu', () => {
   const S = partie(4242, 600);
-  S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; setView(1); navT = 1e9');
+  S.ev('markSeen(); G.dec = []; setView(1); navT = 1e9');
   for (const id of S.ev('knownList()')) {
     S.ev(`zoomSys = ${id}`);
     images(S, 12, 0.7, 'système ' + id);
@@ -127,9 +127,9 @@ test('barre : chaque type de décision affiche ses fiches puis sa question, et s
   };
   assert.deepEqual(Object.keys(cas).sort(), Object.keys(S.DEC).sort());
   for (const k in cas) {
-    S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; cine = null; notifQ.length = 0');
+    S.ev('markSeen(); G.dec = []; cine = null; notifQ.length = 0');
     S.addDec(k, cas[k]);
-    S.ev('G.log.forEach(l => (l._s = 1))');
+    S.ev('markSeen()');
     images(S, 100, 0.25, 'décision ' + k);
     assert.ok(libelle(S).startsWith('Décision : '), k + ' : ' + libelle(S));
     S.ev('wheelB(1)');
@@ -142,9 +142,9 @@ test('barre : chaque type de décision affiche ses fiches puis sa question, et s
 
 test('barre : Back reporte une décision, la suivante reprend la main', () => {
   const S = partie(11, 50);
-  S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; cine = null; notifQ.length = 0');
+  S.ev('markSeen(); G.dec = []; cine = null; notifQ.length = 0');
   S.addDec('epave', { s: 5 });
-  S.ev('G.log.forEach(l => (l._s = 1))');
+  S.ev('markSeen()');
   images(S, 3, 0.2, 'décision');
   S.ev('backB()');
   images(S, 3, 0.2, 'après report');
@@ -156,7 +156,7 @@ test('barre : Back reporte une décision, la suivante reprend la main', () => {
 
 test('barre : une alerte importante interrompt les vues puis rend la main', () => {
   const S = partie(11, 50);
-  S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; cine = null; notifQ.length = 0');
+  S.ev('markSeen(); G.dec = []; cine = null; notifQ.length = 0');
   S.ev(`log('war', "Hégémonie Vaar déclare la guerre à Ligue d'Orion.", [1, 0])`);
   images(S, 4, 0.3, 'alerte');
   assert.ok(libelle(S).startsWith('Alerte : '), libelle(S));
@@ -170,9 +170,7 @@ test('barre : écrans de victoire et de défaite', () => {
     [2, 'Défaite'],
   ]) {
     const S = partie(11, 50);
-    S.ev(
-      `G.log.forEach(l => (l._s = 1)); G.dec = []; G.winner = { e: ${e}, k: 'Porte stellaire', t: G.tick }`,
-    );
+    S.ev(`markSeen(); G.dec = []; G.winner = { e: ${e}, k: 'Porte stellaire', t: G.tick }`);
     images(S, 40, 0.3, attendu);
     assert.ok(libelle(S).startsWith(attendu), libelle(S));
   }
@@ -181,7 +179,7 @@ test('barre : écrans de victoire et de défaite', () => {
 test('barre : un pas de temps négatif à la première image ne casse aucun écran', () => {
   for (const etat of ['', 'G.winner = { e: 0, k: "Ascension", t: 5 }', 'addDec("epave", { s: 5 })']) {
     const S = partie(11, 30);
-    S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; ' + etat);
+    S.ev('markSeen(); G.dec = []; ' + etat);
     S.ev('barFrame(-0.02)');
     tampon(S, 'première image');
     for (let v = 0; v < 5; v++) {
@@ -194,7 +192,7 @@ test('barre : un pas de temps négatif à la première image ne casse aucun écr
 test('frise : l’écran de fin de la barre fait défiler les dates clés après le carton de victoire', () => {
   const S = partie(4242, 900);
   assert.ok(S.G.jalons.length >= 4, S.G.jalons.length + ' jalons après 900 cycles');
-  S.ev(`G.log.forEach(l => (l._s = 1)); G.dec = []; G.winner = { e: 0, k: 'Ascension', t: G.tick }`);
+  S.ev(`markSeen(); G.dec = []; G.winner = { e: 0, k: 'Ascension', t: G.tick }`);
   const allumes = [];
   for (let i = 0; i < 400; i++) {
     S.ev('barFrame(0.25)');
@@ -211,7 +209,7 @@ test('frise : l’écran de fin de la barre fait défiler les dates clés après
 
 test('barre : les commandes ne lèvent aucune exception, quelle que soit la vue', () => {
   const S = partie(11, 300);
-  S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []');
+  S.ev('markSeen(); G.dec = []');
   for (let v = 0; v < 5; v++)
     for (const cmd of [
       'wheelB(1)',
@@ -226,6 +224,29 @@ test('barre : les commandes ne lèvent aucune exception, quelle que soit la vue'
       S.ev(cmd);
       images(S, 2, 0.2, cmd + ' en vue ' + v);
     }
+});
+
+test('barre : elle lit l’état de jeu sans jamais y écrire', () => {
+  const S = partie(11, 150);
+  S.ev('setView(0)');
+  const avant = JSON.stringify(S.G);
+  for (let i = 0; i < 300; i++) S.ev('barFrame(0.2)');
+  assert.equal(JSON.stringify(S.G), avant);
+});
+
+test('barre : seules les lignes de journal arrivées depuis la dernière image sont annoncées', () => {
+  const S = partie(11, 30);
+  S.ev('markSeen(); notifQ.length = 0; cine = null; G.dec = []');
+  S.ev('barFrame(0.1)');
+  assert.equal(S.ev('notifQ.length'), 0);
+  S.ev(
+    `log('war', "Hégémonie Vaar déclare la guerre à Ligue d'Orion.", [1, 0]); log('sci', 'Percée : Capteurs niveau 2.', [0])`,
+  );
+  S.ev('seeLogs()');
+  assert.equal(S.ev('notifQ.length'), 2);
+  assert.equal(S.ev('notifQ[0].big'), true, 'la plus ancienne des deux passe en premier');
+  S.ev('seeLogs()');
+  assert.equal(S.ev('notifQ.length'), 2, 'pas annoncées deux fois');
 });
 
 test('barre : l’affichage ne modifie pas la simulation', () => {
@@ -243,9 +264,7 @@ test('barre : l’affichage ne modifie pas la simulation', () => {
 
 test('mode discret : veille sombre, alertes importantes et décisions seulement, la molette réveille les vues', () => {
   const S = partie(11, 60);
-  S.ev(
-    'G.log.forEach(l => (l._s = 1)); G.dec = []; cine = null; notifQ.length = 0; navT = 0; setQuiet(true)',
-  );
+  S.ev('markSeen(); G.dec = []; cine = null; notifQ.length = 0; navT = 0; setQuiet(true)');
   for (let i = 0; i < 20; i++) {
     S.ev('barFrame(0.3)');
     assert.ok(tampon(S, 'veille') <= 1, 'un seul point allumé en veille');
@@ -261,7 +280,7 @@ test('mode discret : veille sombre, alertes importantes et décisions seulement,
   assert.ok(libelle(S).startsWith('Alerte : '), libelle(S));
   S.ev('cine = null; notifQ.length = 0');
   S.addDec('epave', { s: 5 });
-  S.ev('G.log.forEach(l => (l._s = 1))');
+  S.ev('markSeen()');
   images(S, 3, 0.3, 'décision');
   assert.ok(libelle(S).startsWith('Décision : '), libelle(S));
   S.ev('G.dec = []; wheelB(1)');

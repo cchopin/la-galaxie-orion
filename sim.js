@@ -727,7 +727,8 @@ function spawn(e, t, loc) {
 }
 function log(k, m, e) {
   G.log.unshift({ t: G.tick, k, m, e: e || [] });
-  if (G.log.length > 300) G.log.pop();
+  G.logN = (G.logN || 0) + 1; // nombre de lignes écrites depuis le début : la barre s'en sert pour repérer les nouvelles
+  if (G.log.length > limit('log')) G.log.pop();
   milestone(k, m, e || []);
 }
 /* ---------- jalons : faits marquants gardés pour la frise de la partie ----------
@@ -774,7 +775,7 @@ function milestone(k, m, e) {
   if (!rule) return;
   G.jalons = G.jalons || [];
   G.jalons.push({ t: G.tick, c: k, s: rule[2](m), m });
-  if (G.jalons.length > JALONS_MAX) G.jalons.splice(1, 1); // le départ reste, le plus ancien des autres part
+  if (G.jalons.length > limit('jalons')) G.jalons.splice(1, 1); // le départ reste, le plus ancien des autres part
 }
 const own = e => G.sys.filter(s => s.owner === e.id);
 const units = (e, t) => G.units.filter(u => !u.dead && u.emp === e.id && (!t || u.t === t));
@@ -962,7 +963,7 @@ function rep(e, cat, ok, m) {
     return;
   }
   e.rep.unshift({ t: G.tick, cat, ok, m });
-  if (e.rep.length > 80) e.rep.length = 80;
+  if (e.rep.length > limit('rep')) e.rep.length = limit('rep');
 }
 function sendTo(u, to) {
   if (u.loc === to) {
@@ -3577,13 +3578,18 @@ function histAt(i) {
 /* tout l'historique, reconstruit une fois par cycle au plus */
 const histAll = () => cache('hist', () => Array.from({ length: histLength() }, (_, i) => histAt(i)));
 /* limites de mémoire de l'état, réglables par l'hôte : la page garde de longs historiques, la barre des courts */
-const LIMITES = { hist: 200 };
+const LIMITES = { hist: 200, log: 300, rep: 80, jalons: JALONS_MAX };
 const limit = key => (G.cfg && G.cfg[key]) || LIMITES[key];
 function setLimits(limits) {
   G.cfg = { ...(G.cfg || {}), ...limits };
 }
 /* sauvegarde d'une version antérieure : historique en liste d'objets, converti en colonnes */
 function migrateState(g) {
+  if (g.logN == null) {
+    /* le marqueur « déjà vu » que la barre posait sur chaque ligne du journal n'existe plus */
+    g.logN = g.log.length;
+    for (const l of g.log) delete l._s;
+  }
   if (!Array.isArray(g.stat)) return g;
   const old = g.stat,
     current = G;

@@ -131,7 +131,7 @@ function catchUp() {
       bn: Object.values(X.bld).reduce((a, v) => a + v, 0),
     };
   for (let i = 0; i < n && !G.winner; i++) tick();
-  for (const l of G.log) l._s = 1;
+  markSeen();
   AWAY = {
     sec,
     n: G.tick - b.t,

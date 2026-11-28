@@ -101,8 +101,8 @@ function empreintesCommunes(S) {
   E.alerte = filmer(S, `barFrame(${PAS}); tt -= ${PAS}`, 30);
   E.libelleAlerte = html(S.el('vname').textContent);
   /* repères permanents : guerre en cours et décision reportée avec Back */
-  S.ev(`${RAZ}; G.log.forEach(l => (l._s = 1)); G.emp[0].status[1] = G.emp[1].status[0] = 'guerre';
-        addDec('epave', { s: 5 }); G.log.forEach(l => (l._s = 1)); barFrame(0.1); backB(); setView(3); navT = 99`);
+  S.ev(`${RAZ}; markSeen(); G.emp[0].status[1] = G.emp[1].status[0] = 'guerre';
+        addDec('epave', { s: 5 }); markSeen(); barFrame(0.1); backB(); setView(3); navT = 99`);
   E.reperes = filmer(S, `barFrame(${PAS}); tt -= ${PAS}`, 12);
   S.ev(`${RAZ}; G.dec = []; G.winner = { e: 0, k: 'Porte stellaire', t: G.tick }`);
   E.finVictoire = html(S.ev('endHTML()'));

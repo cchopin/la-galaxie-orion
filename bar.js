@@ -35,7 +35,7 @@ function buildPix() {
       });
       PIX.push([b, bd]);
     }
-  G.log.forEach(l => (l._s = 1));
+  markSeen();
   notifQ.length = 0;
   cine = null;
 }
@@ -671,13 +671,15 @@ function vDec(d, dt) {
 }
 
 /* alertes en direct : nouvelle notification importante */
+/* lignes du journal que la barre a déjà traitées : un simple compteur, rien n'est écrit dans l'état de jeu */
+let seenN = 0;
+function markSeen() {
+  seenN = G.logN || 0;
+}
 function seeLogs() {
-  const nw = [];
-  for (const l of G.log) {
-    if (l._s) break;
-    l._s = 1;
-    nw.push(l);
-  }
+  const fresh = Math.min((G.logN || 0) - seenN, G.log.length),
+    nw = fresh > 0 ? G.log.slice(0, fresh) : [];
+  markSeen();
   for (const l of nw.reverse()) {
     if (!(l.e.includes(0) || l.k === 'evt')) continue;
     if (l.k === 'dec') continue;
