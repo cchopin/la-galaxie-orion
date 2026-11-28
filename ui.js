@@ -731,7 +731,7 @@ function alertStocks(p, A) {
         ? fix('Utiliser les excédents pour les deux', () => {
             p.surplus = 'equilibre';
           })
-        : fix("Augmenter l'effectif cible des extracteurs et des gardes", () => {
+        : fix("Ajouter un garde et une unité d'assaut à l'effectif cible", () => {
             p.quotas.gar += 1;
             p.quotas.ass += 1;
           }),
