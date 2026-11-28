@@ -151,6 +151,19 @@ test('barre : écrans de victoire et de défaite', () => {
   }
 });
 
+test('barre : un pas de temps négatif à la première image ne casse aucun écran', () => {
+  for (const etat of ['', 'G.winner = { e: 0, k: "Ascension", t: 5 }', 'addDec("epave", { s: 5 })']) {
+    const S = partie(11, 30);
+    S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; ' + etat);
+    S.ev('barFrame(-0.02)');
+    tampon(S, 'première image');
+    for (let v = 0; v < 5; v++) {
+      S.ev(`tt = 0; viewT = 0; setView(${v}); barFrame(-0.01)`);
+      tampon(S, 'vue ' + v);
+    }
+  }
+});
+
 test('barre : les commandes ne lèvent aucune exception, quelle que soit la vue', () => {
   const S = partie(11, 300);
   S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []');

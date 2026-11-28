@@ -740,7 +740,8 @@ function endScene(dt) {
     0.75 + 0.25 * Math.sin(tt * 3),
   );
   /* trois lignes en alternance, chacune tient en entier sur la barre */
-  const sub = [norm(G.winner.k), 'CYCLE ' + G.winner.t, 'CLIC : SUIVANTE'][Math.floor(tt / 3) % 3];
+  const lines = [norm(G.winner.k), 'CYCLE ' + G.winner.t, 'CLIC : SUIVANTE'],
+    sub = lines[Math.floor(Math.max(0, tt) / 3) % lines.length];
   txt(Math.floor((W - sub.length * 4) / 2), 10, sub, [200, 215, 255], 0.9);
   return (
     (won ? 'Victoire' : 'Défaite') + ' : ' + G.winner.k.toLowerCase() + '. Clic pour la galaxie suivante.'
@@ -822,7 +823,8 @@ function barStatus(label) {
     $('decPill').hidden = !pill;
   }
 }
-function barFrame(dt) {
+function barFrame(elapsed) {
+  const dt = Math.max(0, elapsed); // les écrans supposent un temps qui ne recule jamais
   tt += dt;
   buf.fill(0);
   seeLogs();

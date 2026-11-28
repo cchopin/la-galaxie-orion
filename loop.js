@@ -13,7 +13,8 @@ let last = performance.now(),
   uiT = 0,
   ticked = false;
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000);
+  /* la première image peut porter une date antérieure au chargement : le pas de temps ne recule jamais */
+  const dt = clamp((now - last) / 1000, 0, 0.1);
   last = now;
   if (speed > 0) {
     acc += (dt * speed) / SECONDES_PAR_CYCLE;
