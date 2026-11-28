@@ -1,0 +1,2512 @@
+/*SIM-START*/
+const RES = ['metal', 'energie', 'cristaux', 'credits'];
+const RL = { metal: 'Métal', energie: 'Énergie', cristaux: 'Cristaux', credits: 'Crédits' };
+const RC = {
+  metal: [200, 206, 222],
+  energie: [255, 190, 70],
+  cristaux: [110, 200, 255],
+  credits: [120, 220, 150],
+};
+const SITES = {
+  ast: { n: 'Astéroïdes', r: 'metal', min: 350, max: 900, regen: 0.9 },
+  gaz: { n: 'Géante gazeuse', r: 'energie', min: 400, max: 1000, regen: 1.2 },
+  cri: { n: 'Champ de cristaux', r: 'cristaux', min: 150, max: 450, regen: 0.45 },
+  mar: { n: 'Marché libre' },
+  epa: { n: 'Épave' },
+  ano: { n: 'Anomalie' },
+};
+const UT = {
+  exp: {
+    n: 'Explorateur',
+    np: 'Explorateurs',
+    hp: 6,
+    atk: 0,
+    arm: 0,
+    spd: 1.5,
+    cost: { metal: 30, energie: 10 },
+  },
+  ass: { n: 'Assaut', np: 'Assaut', hp: 14, atk: 4, arm: 1, spd: 1, cost: { metal: 50, energie: 20 } },
+  gar: { n: 'Garde', np: 'Gardes', hp: 18, atk: 2.5, arm: 2, spd: 1.05, cost: { metal: 40, energie: 15 } },
+  bld: {
+    n: 'Constructeur',
+    np: 'Constructeurs',
+    hp: 9,
+    atk: 0,
+    arm: 1,
+    spd: 0.85,
+    cost: { metal: 40, energie: 10 },
+  },
+  ext: {
+    n: 'Extracteur',
+    np: 'Extracteurs',
+    hp: 8,
+    atk: 0,
+    arm: 0,
+    spd: 1.15,
+    cap: 50,
+    cost: { metal: 30, energie: 5 },
+  },
+  pir: { n: 'Pillard', np: 'Pillards', hp: 10, atk: 3, arm: 1, spd: 1 },
+};
+const TYPES = ['exp', 'ass', 'gar', 'bld', 'ext'];
+const EQ = { carto: 'Cartographe', diplo: 'Diplomate', sci: 'Scientifique' };
+const BLD = {
+  balise: { n: 'Balise de détection', c: { metal: 40, cristaux: 15 }, w: 6 },
+  mine: { n: 'Station minière', c: { metal: 60, energie: 10 }, w: 8 },
+  tourelle: { n: 'Tourelle', c: { metal: 45 }, w: 5 },
+  chantier: { n: 'Chantier naval', c: { metal: 90, energie: 20 }, w: 12 },
+  colonie: { n: 'Colonie', c: { metal: 80, energie: 20, credits: 30 }, w: 10 },
+};
+const TECH = [
+  { k: 'prop', n: 'Propulsion', d: '+10 % de vitesse par niveau' },
+  { k: 'arme', n: 'Armement', d: '+15 % de dégâts' },
+  { k: 'blin', n: 'Blindage', d: '+15 % de résistance' },
+  { k: 'extr', n: 'Extraction', d: '+20 % de cadence et +10 de soute' },
+  { k: 'capt', n: 'Capteurs', d: 'Balises et vigies voient plus loin' },
+  { k: 'logi', n: 'Logistique', d: "+1 chantier actif et +4 d'effectif tous les 2 niveaux" },
+];
+const TN = Object.fromEntries(TECH.map(t => [t.k, t.n]));
+const TMAX = 6;
+const STARS = [
+  { n: 'Naine jaune', c: [255, 226, 140] },
+  { n: 'Naine rouge', c: [255, 120, 90] },
+  { n: 'Géante bleue', c: [140, 180, 255] },
+  { n: 'Étoile blanche', c: [240, 240, 255] },
+  { n: 'Pulsar', c: [200, 130, 255] },
+];
+const PERSO = {
+  joueur: 'Joueur',
+  xeno: 'Xénophobe',
+  marchand: 'Marchande',
+  mystique: 'Mystique',
+  pirate: 'Hors-la-loi',
+};
+const DEFQ = {
+  joueur: { exp: 3, ass: 3, gar: 4, bld: 2, ext: 6 },
+  xeno: { exp: 2, ass: 6, gar: 3, bld: 2, ext: 6 },
+  marchand: { exp: 3, ass: 2, gar: 4, bld: 3, ext: 7 },
+  mystique: { exp: 3, ass: 2, gar: 6, bld: 4, ext: 5 },
+};
+const defProf = () => ({
+  exp: { retour: 3, hostile: 'eviter', portee: 8, eq: { carto: 50, diplo: 25, sci: 25 } },
+  ext: { fill: 70, res: 'auto', dist: 5, menace: 'fuir', vente: false },
+  ass: { cible: 'colonies', groupe: 4, repli: 40 },
+  gar: { escorte: 50, escorter: 'ext', rayon: 1, repli: 35 },
+  bld: { prio: 'equilibre', focus: 'auto', colonie: true },
+});
+const defDip = p =>
+  p === 'xeno'
+    ? { war: 'opportuniste', peace: 'perte', treaty: 'jamais', temper: 'audacieuse' }
+    : p === 'marchand'
+      ? { war: 'jamais', peace: 'toujours', treaty: 'toujours', temper: 'prudente' }
+      : p === 'mystique'
+        ? { war: 'jamais', peace: 'toujours', treaty: 'amis', temper: 'prudente' }
+        : { war: 'jamais', peace: 'perte', treaty: 'amis', temper: 'prudente' };
+const EMPDEF = [
+  { n: "Ligue d'Orion", sh: 'ORION', col: [80, 190, 255], p: 'joueur' },
+  { n: 'Hégémonie Vaar', sh: 'VAAR', col: [255, 90, 72], p: 'xeno' },
+  { n: 'Guilde de Sel', sh: 'GUILDE', col: [255, 196, 60], p: 'marchand' },
+  { n: 'Chœur Lumen', sh: 'LUMEN', col: [190, 120, 255], p: 'mystique' },
+];
+const SYL1 = [
+    'Ka',
+    'Ve',
+    'Lyr',
+    'Tho',
+    'Ze',
+    'Ari',
+    'No',
+    'Cae',
+    'Ul',
+    'Dra',
+    'Mi',
+    'Or',
+    'Xe',
+    'So',
+    'Ta',
+    'Be',
+    'Qua',
+    'Ny',
+    'Ith',
+    'Ro',
+  ],
+  SYL2 = [
+    'ra',
+    'nis',
+    'dor',
+    'lia',
+    'tos',
+    'phe',
+    'gan',
+    'rix',
+    'mos',
+    'thea',
+    'lune',
+    'dis',
+    'ven',
+    'kar',
+    'sol',
+    'mir',
+  ],
+  SUF = ['', ' Prime', ' II', ' IV', ' Majoris', '', ' Nova', '', ''];
+/* aléa déterministe : l'état vit dans la partie, une graine rejoue donc la même histoire */
+const rnd = () => {
+    G.rng = ((G.rng | 0) + 0x6d2b79f5) | 0;
+    let t = G.rng;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  },
+  ri = (a, b) => a + Math.floor(rnd() * (b - a + 1)),
+  pick = a => a[Math.floor(rnd() * a.length)],
+  clamp = (v, a, b) => (v < a ? a : v > b ? b : v);
+function mulberry(a) {
+  return function () {
+    a |= 0;
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+let G = null;
+
+/* génération de la galaxie : systèmes, voies, capitales, empires */
+function genSystems(R) {
+  const used = new Set(),
+    sys = [];
+  const pickSyl = L => L[Math.floor(R() * L.length)];
+  const name = () => {
+    let n;
+    do n = pickSyl(SYL1) + pickSyl(SYL2) + pickSyl(SUF);
+    while (used.has(n));
+    used.add(n);
+    return n;
+  };
+  const mkSite = t => {
+    const d = SITES[t];
+    if (!d.r) return { t };
+    const a = Math.round(d.min + R() * (d.max - d.min));
+    return { t, amt: a, max: a };
+  };
+  const mkSites = star => {
+    const sites = [];
+    if (R() < 0.6) sites.push(mkSite('ast'));
+    if (R() < 0.4) sites.push(mkSite('gaz'));
+    if (R() < 0.25 || star === 4) sites.push(mkSite('cri'));
+    if (R() < 0.1) sites.push(mkSite('mar'));
+    if (R() < 0.12) sites.push(mkSite('epa'));
+    if (R() < 0.14) sites.push(mkSite('ano'));
+    if (!sites.length) sites.push(mkSite('ast'));
+    return sites;
+  };
+  for (let tries = 0; sys.length < 38 && tries < 9000; tries++) {
+    const x = 30 + R() * 840,
+      y = 18 + R() * 184;
+    if (!sys.every(s => (s.x - x) ** 2 + ((s.y - y) * 1.7) ** 2 > 58 * 58)) continue;
+    const star = Math.floor(R() * STARS.length),
+      sites = mkSites(star);
+    sys.push({
+      id: sys.length,
+      x: Math.round(x),
+      y: Math.round(y),
+      n: name(),
+      star,
+      hab: Math.round(Math.pow(R(), 1.1) * 100) / 100,
+      sites,
+      owner: null,
+      pop: 0,
+      def: 0,
+      integ: 100,
+      bld: {},
+      repaire: false,
+    });
+  }
+  return sys;
+}
+/* arbre couvrant minimal, puis quelques voies de traverse */
+function genLanes(sys, R, dist) {
+  const n = sys.length,
+    inTree = sys.map((s, i) => i === 0),
+    lanes = [];
+  for (let k = 1; k < n; k++) {
+    let best = null;
+    for (let i = 0; i < n; i++) {
+      if (!inTree[i]) continue;
+      for (let j = 0; j < n; j++) {
+        if (inTree[j]) continue;
+        const dd = dist(i, j);
+        if (!best || dd < best[2]) best = [i, j, dd];
+      }
+    }
+    inTree[best[1]] = true;
+    lanes.push([best[0], best[1]]);
+  }
+  const has = (i, j) => lanes.some(l => (l[0] === i && l[1] === j) || (l[0] === j && l[1] === i));
+  for (let i = 0; i < n; i++) {
+    const c = [...Array(n).keys()]
+      .filter(j => j !== i && !has(i, j))
+      .sort((a, b) => dist(i, a) - dist(i, b))[0];
+    if (c !== undefined && dist(i, c) < 150 && R() < 0.6) lanes.push([i, c]);
+  }
+  return lanes;
+}
+/* capitales : la plus à gauche pour la Ligue, puis les plus éloignées les unes des autres */
+function pickCapitals(sys, dist) {
+  const caps = [sys.reduce((a, s) => (s.x < a.x ? s : a)).id];
+  while (caps.length < 4) {
+    let best = -1,
+      bd = -1;
+    for (const s of sys) {
+      if (caps.includes(s.id)) continue;
+      const md = Math.min(...caps.map(c => dist(c, s.id)));
+      if (md > bd) {
+        bd = md;
+        best = s.id;
+      }
+    }
+    caps.push(best);
+  }
+  return caps;
+}
+const START_FLEET = [
+  ['exp', 2],
+  ['ext', 2],
+  ['gar', 1],
+  ['bld', 1],
+  ['ass', 1],
+];
+function settleEmpire(def, i, capId) {
+  const e = mkEmp(i, def),
+    s = G.sys[capId];
+  e.cap = capId;
+  G.emp.push(e);
+  Object.assign(s, { owner: i, pop: 3, def: 4, hab: 0.85, bld: { chantier: 1 } });
+  s.sites = s.sites.filter(x => SITES[x.t].r);
+  if (!s.sites.some(x => x.t === 'ast')) s.sites.push({ t: 'ast', amt: 700, max: 700 });
+  if (!s.sites.some(x => x.t === 'gaz')) s.sites.push({ t: 'gaz', amt: 700, max: 700 });
+  for (const a of G.adj[s.id]) {
+    const t = G.sys[a];
+    if (!t.sites.some(x => SITES[x.t].r)) t.sites.push({ t: 'ast', amt: 500, max: 500 });
+  }
+  observe(e, s.id, true);
+  for (const a of G.adj[s.id]) observe(e, a, true);
+  for (const [t, k] of START_FLEET) for (let j = 0; j < k; j++) spawn(e, t, s.id);
+}
+function startRelation(a, b) {
+  const any = p => a.p === p || b.p === p;
+  return any('pirate') ? -100 : any('xeno') ? -20 : any('marchand') ? 10 : 0;
+}
+function initRelations() {
+  for (const a of G.emp)
+    for (const b of G.emp) {
+      if (a === b) continue;
+      a.status[b.id] = a.p === 'pirate' || b.p === 'pirate' ? 'guerre' : 'paix';
+      a.rel[b.id] = startRelation(a, b);
+    }
+}
+function applyLegacy() {
+  if (!G.leg) return;
+  const p = G.emp[0],
+    k = Math.min(8, G.leg);
+  p.res.metal += 40 * k;
+  p.res.energie += 25 * k;
+  p.res.credits += 20 * k;
+}
+function newGame(seed, lvl, leg) {
+  const R = mulberry(seed),
+    sys = genSystems(R);
+  const dist = (a, b) => Math.hypot(sys[a].x - sys[b].x, (sys[a].y - sys[b].y) * 1.3);
+  const lanes = genLanes(sys, R, dist),
+    adj = sys.map(() => []);
+  for (const [a, b] of lanes) {
+    adj[a].push(b);
+    adj[b].push(a);
+  }
+  G = {
+    v: 3,
+    seed,
+    rng: seed | 0,
+    lvl: lvl || 0,
+    leg: leg || 0,
+    tick: 0,
+    sys,
+    lanes,
+    adj,
+    emp: [],
+    units: [],
+    dec: [],
+    log: [],
+    nid: 1,
+    winner: null,
+    hist: [],
+    battle: {},
+    sel: null,
+    stat: [],
+  };
+  const caps = pickCapitals(sys, dist);
+  EMPDEF.forEach((def, i) => settleEmpire(def, i, caps[i]));
+  const pir = mkEmp(4, { n: 'Pirates du Vide', sh: 'PIRATES', col: [200, 70, 110], p: 'pirate' });
+  pir.cap = -1;
+  G.emp.push(pir);
+  initRelations();
+  for (let k = 0; k < 2; k++) newLair();
+  applyLegacy();
+  log('int', "La Ligue d'Orion prend le commandement depuis " + sys[caps[0]].n + '.', [0]);
+  return G;
+}
+function mkEmp(i, def) {
+  const e = {
+    id: i,
+    n: def.n,
+    sh: def.sh,
+    col: def.col,
+    p: def.p,
+    res: { metal: 150, energie: 80, cristaux: 20, credits: 60 },
+    inc: { metal: 0, energie: 0, cristaux: 0, credits: 0 },
+    tech: {},
+    rp: {},
+    focus: 'auto',
+    quotas: { ...(DEFQ[def.p] || {}) },
+    prof: defProf(),
+    dip: defDip(def.p),
+    rel: {},
+    status: {},
+    wt: {},
+    cap: 0,
+    alive: true,
+    intel: {},
+    rep: [],
+    tcd: {},
+    build: [],
+    stats: {
+      deliv: { metal: 0, energie: 0, cristaux: 0, credits: 0 },
+      lost: 0,
+      lostU: 0,
+      kills: 0,
+      lairs: 0,
+    },
+    contact: {},
+    up: { exp: 0, ass: 0, gar: 0, bld: 0, ext: 0 },
+    upPrio: 'ext',
+    surplus: 'equilibre',
+    gate: { ph: 0, pts: { metal: 0, energie: 0, cristaux: 0, credits: 0 } },
+    obj: 0,
+    cd: {},
+  };
+  TECH.forEach(t => {
+    e.tech[t.k] = 0;
+    e.rp[t.k] = 0;
+  });
+  if (def.p === 'xeno') e.prof.ass.groupe = 3;
+  if (def.p === 'mystique') {
+    e.prof.gar.escorte = 30;
+    e.prof.bld.focus = 'tourelle';
+    e.surplus = 'porte';
+  }
+  if (def.p === 'xeno') e.upPrio = 'ass';
+  if (def.p === 'marchand') e.upPrio = 'ext';
+  return e;
+}
+function newLair() {
+  const caps = G.emp.filter(e => e.p !== 'pirate' && e.alive).map(e => e.cap);
+  let best = null,
+    bd = -1;
+  for (const s of G.sys) {
+    if (s.owner !== null || s.repaire) continue;
+    const md = Math.min(...caps.map(c => hops(c, s.id))) + rnd() * 1.5;
+    if (md > bd) {
+      bd = md;
+      best = s;
+    }
+  }
+  if (best) {
+    best.repaire = true;
+    best.lairHp = 40;
+  }
+}
+const upk = (e, t) => (e.up && e.up[t]) || 0;
+function sx(e) {
+  const d = {
+    trips: 0,
+    best: 0,
+    bld: {},
+    bldT: {},
+    rep: 0,
+    un: {},
+    kill: {},
+    loss: {},
+    cause: { pir: 0, emp: 0, def: 0 },
+    dmgO: 0,
+    dmgI: 0,
+    eng: {},
+    won: 0,
+    lostB: 0,
+    draw: 0,
+    hist: [],
+    capt: 0,
+    captL: 0,
+    reports: 0,
+    disc: 0,
+    dec: {},
+    decAuto: 0,
+    sab: 0,
+  };
+  if (!e.sx) e.sx = d;
+  else for (const k in d) if (e.sx[k] == null) e.sx[k] = d[k];
+  return e.sx;
+}
+const gateNeed = (e, r) =>
+  GATE[Math.min(e.gate.ph, GATE.length - 1)][r] * (e.id ? Math.max(0.85, 1.3 - 0.06 * (G.lvl || 0)) : 1);
+const keepOf = e => (e.keep != null ? e.keep : e.surplus === 'porte' ? 0.35 : 0.65);
+function spawn(e, t, loc) {
+  const d = UT[t],
+    hm = d.hp * (1 + 0.15 * (e.tech.blin || 0)) * (1 + 0.15 * upk(e, t)),
+    u = {
+      id: G.nid++,
+      emp: e.id,
+      t,
+      loc,
+      path: [],
+      prog: 0,
+      hp: hm,
+      max: hm,
+      cargo: 0,
+      cr: null,
+      state: 'idle',
+      m: null,
+      pend: [],
+      found: 0,
+      age: 0,
+    };
+  if (t === 'exp') {
+    const q = e.prof.exp.eq,
+      r = rnd() * (q.carto + q.diplo + q.sci || 1);
+    u.eq = r < q.carto ? 'carto' : r < q.carto + q.diplo ? 'diplo' : 'sci';
+  }
+  G.units.push(u);
+  return u;
+}
+function log(k, m, e) {
+  G.log.unshift({ t: G.tick, k, m, e: e || [] });
+  if (G.log.length > 300) G.log.pop();
+}
+const own = e => G.sys.filter(s => s.owner === e.id);
+const units = (e, t) => G.units.filter(u => !u.dead && u.emp === e.id && (!t || u.t === t));
+const alive = () => G.emp.filter(e => e.alive);
+const majors = () => G.emp.filter(e => e.alive && e.p !== 'pirate');
+function bfs(from, to) {
+  if (from === to) return [];
+  const prev = new Array(G.sys.length).fill(-1);
+  prev[from] = from;
+  const q = [from];
+  while (q.length) {
+    const c = q.shift();
+    if (c === to) break;
+    for (const n of G.adj[c])
+      if (prev[n] < 0) {
+        prev[n] = c;
+        q.push(n);
+      }
+  }
+  if (prev[to] < 0) return null;
+  const p = [];
+  let c = to;
+  while (c !== from) {
+    p.unshift(c);
+    c = prev[c];
+  }
+  return p;
+}
+function distFrom(srcs) {
+  const d = new Array(G.sys.length).fill(99),
+    q = [];
+  for (const s of srcs) {
+    d[s] = 0;
+    q.push(s);
+  }
+  while (q.length) {
+    const c = q.shift();
+    for (const n of G.adj[c])
+      if (d[n] > d[c] + 1) {
+        d[n] = d[c] + 1;
+        q.push(n);
+      }
+  }
+  return d;
+}
+const hops = (a, b) => {
+  const p = bfs(a, b);
+  return p ? p.length : 99;
+};
+const C_ = {};
+function cache(k, f) {
+  if (C_[k] && C_[k].t === G.tick) return C_[k].v;
+  const v = f();
+  C_[k] = { t: G.tick, v };
+  return v;
+}
+const terrD = e => cache('td' + e.id, () => distFrom(own(e).map(s => s.id)));
+const hostile = (a, b) => a !== b && G.emp[a] && G.emp[a].status[b] === 'guerre';
+const ally = (a, b) => a !== b && G.emp[a].status[b] === 'traite';
+/* réseau de renseignement : colonies + balises (rayon selon capteurs) */
+function network(e) {
+  return cache('net' + e.id, () => {
+    const ow = [],
+      bl = [];
+    for (const s of G.sys) {
+      if (s.owner === e.id) ow.push(s.id);
+      if (s.bld.balise === e.id + 1) bl.push(s.id);
+    }
+    const d1 = distFrom(ow),
+      d2 = distFrom(bl),
+      r = 1 + Math.floor(e.tech.capt / 2),
+      net = new Set();
+    for (let i = 0; i < d1.length; i++) if (d1[i] <= 1 || d2[i] <= r) net.add(i);
+    return net;
+  });
+}
+function snap(s) {
+  const u = {};
+  for (const x of G.units) if (!x.dead && x.loc === s.id) u[x.emp] = (u[x.emp] || 0) + 1;
+  return {
+    owner: s.owner,
+    u,
+    sites: s.sites.map(x => ({ t: x.t, amt: x.amt })),
+    def: Math.round(s.def),
+    rep: s.repaire,
+    bal: s.bld.balise || 0,
+  };
+}
+function observe(e, id, live) {
+  const s = G.sys[id],
+    o = { ...snap(s), seen: G.tick };
+  e.intel[id] = o;
+  if (s.owner !== null && s.owner !== e.id && !e.contact[s.owner]) {
+    e.contact[s.owner] = 1;
+    if (e.id === 0 && G.emp[s.owner].p !== 'pirate')
+      log('dip', 'Premier contact avec ' + G.emp[s.owner].n + '.', [0, s.owner]);
+  }
+  return o;
+}
+const known = (e, id) => !!e.intel[id];
+const age = (e, id) => (e.intel[id] ? G.tick - e.intel[id].seen : 999);
+function threatRecent(e, id, lim = 25) {
+  return age(e, id) <= lim ? threatAt(e, id) : 0;
+}
+function threatAt(e, id) {
+  const I = e.intel[id];
+  if (!I) return 0;
+  let t = 0;
+  for (const k in I.u) if (hostile(e.id, +k)) t += I.u[k];
+  if (I.rep) t += 3;
+  if (I.owner !== null && hostile(e.id, I.owner)) t += 1 + I.def / 3;
+  return t;
+}
+const relOf = (e, id) => {
+  const I = e.intel[id];
+  if (!I) return 'inconnu';
+  if (I.owner === e.id) return 'propre';
+  if (threatAt(e, id) > 0) return 'hostile';
+  if (I.owner !== null && ally(e.id, I.owner)) return 'amical';
+  return 'neutre';
+};
+const maxUnits = e =>
+  8 + 3 * own(e).length + 4 * Math.floor(e.tech.logi / 2) + (e.id ? Math.min(6, G.lvl || 0) : 0);
+const stockCap = (e, k) => (k === 'credits' ? 300 + 60 * own(e).length : 350 + 90 * own(e).length);
+const combatPow = e =>
+  units(e).reduce((a, u) => a + ((UT[u.t].atk + UT[u.t].arm) * u.hp) / 10, 0) * (1 + 0.15 * e.tech.arme) +
+  own(e).reduce((a, s) => a + s.def, 0);
+const score = e =>
+  Math.round(
+    own(e).length * 10 +
+      own(e).reduce((a, s) => a + s.pop, 0) * 2 +
+      TECH.reduce((a, t) => a + e.tech[t.k], 0) * 5 +
+      combatPow(e) * 0.3,
+  );
+function flow(e, r, src, a) {
+  if (!e.fa) e.fa = {};
+  const f = (e.fa[r] = e.fa[r] || {});
+  f[src] = (f[src] || 0) + a;
+}
+function gain(e, r, src, a) {
+  e.res[r] = (e.res[r] || 0) + a;
+  flow(e, r, src, a);
+}
+function pay(e, c, tag = 'unites') {
+  for (const k in c) if ((e.res[k] || 0) < c[k]) return 'manque de ' + RL[k].toLowerCase();
+  for (const k in c) {
+    e.res[k] -= c[k];
+    flow(e, k, tag, -c[k]);
+  }
+  return null;
+}
+function rep(e, cat, ok, m) {
+  if (e.id !== 0) return;
+  const d = e.rep.find((x, j) => j < 8 && x.cat === cat && x.m === m && x.ok === ok);
+  if (d) {
+    d.t = G.tick;
+    d.n = (d.n || 1) + 1;
+    return;
+  }
+  e.rep.unshift({ t: G.tick, cat, ok, m });
+  if (e.rep.length > 80) e.rep.length = 80;
+}
+function sendTo(u, to) {
+  if (u.loc === to) {
+    u.path = [];
+    return true;
+  }
+  const p = bfs(u.loc, to);
+  if (!p) return false;
+  u.path = p;
+  u.prog = 0;
+  return true;
+}
+function nearest(from, ids) {
+  let b = null,
+    bh = 99;
+  for (const i of ids) {
+    const h = hops(from, i);
+    if (h < bh) {
+      bh = h;
+      b = i;
+    }
+  }
+  return b;
+}
+const depots = e => own(e).map(s => s.id);
+
+/* production */
+function production(e) {
+  if (e.p === 'pirate') return;
+  const yards = own(e).filter(s => s.bld.chantier),
+    slots = Math.min(yards.length, 1 + Math.floor(e.tech.logi / 2) + (own(e).length > 6 ? 1 : 0));
+  e.build = e.build.filter(b => {
+    b.w--;
+    if (b.w <= 0) {
+      const s = G.sys[b.loc];
+      if (s && s.owner === e.id) {
+        spawn(e, b.t, b.loc);
+        const X = sx(e);
+        X.un[b.t] = (X.un[b.t] || 0) + 1;
+      }
+      return false;
+    }
+    return true;
+  });
+  if (e.build.length >= slots) return;
+  const all = units(e).length + e.build.length;
+  if (e.id === 0 && e.autoQ !== false) {
+    const tot = TYPES.reduce((a, t) => a + (e.quotas[t] || 0), 0);
+    if (all >= tot && tot < maxUnits(e)) {
+      const W = { exp: 2, ass: 3, gar: 3, bld: 2, ext: 4 };
+      let bt = null,
+        bv = 1e9;
+      for (const t of TYPES) {
+        if (!e.quotas[t]) continue;
+        const v = e.quotas[t] / W[t];
+        if (v < bv) {
+          bv = v;
+          bt = t;
+        }
+      }
+      if (bt) {
+        e.quotas[bt]++;
+        log(
+          'col',
+          'Effectif cible relevé : ' +
+            UT[bt].np.toLowerCase() +
+            ' ' +
+            e.quotas[bt] +
+            ' (croissance automatique).',
+          [0],
+        );
+      }
+    }
+  }
+  if (all >= maxUnits(e)) {
+    if (TYPES.reduce((a, t) => a + (e.quotas[t] || 0), 0) > maxUnits(e))
+      rep(e, 'prod', false, 'effectif maximum atteint (' + maxUnits(e) + ')');
+    return;
+  }
+  let best = null,
+    bs = 1e9;
+  for (const t of TYPES) {
+    const q = e.quotas[t] || 0;
+    if (!q) continue;
+    const c = units(e, t).length + e.build.filter(b => b.t === t).length;
+    if (c >= q) continue;
+    const r = c / q;
+    if (r < bs) {
+      bs = r;
+      best = t;
+    }
+  }
+  if (!best) return;
+  const w = pay(e, UT[best].cost);
+  if (w) {
+    rep(e, 'prod', false, UT[best].n + ' en attente : ' + w);
+    return;
+  }
+  const y = yards[e.build.length % yards.length];
+  e.build.push({ t: best, loc: y.id, w: Math.round(UT[best].cost.metal / 8) });
+  rep(e, 'prod', true, UT[best].n + ' mis en chantier à ' + y.n);
+}
+
+/* comportements */
+function goHome(u, e, why) {
+  const tgt = nearest(u.loc, u.t === 'exp' ? [...network(e)] : depots(e));
+  if (tgt == null) return;
+  sendTo(u, tgt);
+  u.state = 'retour';
+  u.m = { k: 'retour', why };
+}
+function upload(u, e) {
+  if (!u.pend.length) return;
+  let n = 0;
+  for (const o of u.pend) {
+    const cur = e.intel[o.id];
+    if (!cur || cur.seen < o.seen) {
+      e.intel[o.id] = o;
+      n++;
+    }
+  }
+  const disc = u.pend.filter(o => o.disc).length;
+  if (n) {
+    const X = sx(e);
+    X.reports++;
+    X.disc += disc;
+  }
+  if (e.id === 0 && (disc || n > 2))
+    log(
+      'int',
+      "Rapport d'un explorateur " +
+        EQ[u.eq].toLowerCase() +
+        ' : ' +
+        n +
+        ' système' +
+        (n > 1 ? 's' : '') +
+        ' mis à jour' +
+        (disc ? ', dont ' + disc + ' découverte' + (disc > 1 ? 's' : '') : '') +
+        '.',
+      [0],
+    );
+  if (e.id === 0 && (e.cd.gis || 0) <= G.tick) {
+    const rich = u.pend.find(o => o.disc && o.sites.some(x => SITES[x.t].r && x.amt >= 750));
+    if (rich) {
+      const st = rich.sites.find(x => SITES[x.t].r && x.amt >= 750);
+      addDec('gisement', { s: rich.id, r: SITES[st.t].r, amt: st.amt });
+      e.cd.gis = G.tick + 80;
+    }
+  }
+  for (const o of u.pend) {
+    if (o.epa && e.id === 0) addDec('epave', { s: o.id });
+    if (o.ano && e.id === 0) addDec('anomalie', { s: o.id });
+    if (o.epa && e.id !== 0) {
+      gain(e, 'credits', 'evenements', 50);
+    }
+  }
+  u.pend = [];
+  u.found = 0;
+}
+function exploreAt(u, e) {
+  const s = G.sys[u.loc],
+    inNet = network(e).has(u.loc),
+    was = known(e, u.loc);
+  const o = { ...snap(s), seen: G.tick, id: s.id, disc: !was };
+  if (u.eq === 'sci' && s.sites.some(x => x.t === 'ano') && !s.studied) {
+    s.studied = true;
+    o.ano = 1;
+  }
+  if (s.sites.some(x => x.t === 'epa') && !s.looted) {
+    s.looted = true;
+    o.epa = 1;
+  }
+  if (
+    u.eq === 'diplo' &&
+    s.owner !== null &&
+    s.owner !== e.id &&
+    G.emp[s.owner].p !== 'pirate' &&
+    !(e.dcont || {})[s.owner]
+  ) {
+    e.dcont = e.dcont || {};
+    e.dcont[s.owner] = 1;
+    const oe = G.emp[s.owner];
+    oe.rel[e.id] = e.rel[oe.id] = clamp(e.rel[oe.id] + 15, -100, 100);
+    if (e.id === 0)
+      log('dip', 'Un diplomate établit des relations cordiales avec ' + oe.n + ' (relation +15).', [
+        0,
+        oe.id,
+      ]);
+  }
+  if (inNet) {
+    e.intel[s.id] = { ...o };
+    upload(u, e);
+  } else {
+    u.pend = u.pend.filter(x => x.id !== s.id);
+    u.pend.push(o);
+    if (!was) u.found++;
+  }
+  if (
+    e.prof.exp.hostile !== 'engager' &&
+    G.units.some(x => !x.dead && x.loc === u.loc && UT[x.t].atk > 0 && hostile(e.id, x.emp))
+  )
+    u.found = Math.max(u.found, e.prof.exp.retour);
+  if (u.eq === 'carto')
+    for (const a of G.adj[u.loc])
+      if (!known(e, a) && !u.pend.some(x => x.id === a)) {
+        const oo = { ...snap(G.sys[a]), seen: G.tick, id: a, disc: true };
+        if (inNet) e.intel[a] = oo;
+        else {
+          u.pend.push(oo);
+          u.found++;
+        }
+      }
+}
+/* explorateur : trois recherches de cible successives, de la plus utile à la moins utile */
+function bestSystem(scoreOf) {
+  let best = null,
+    bs = -1e9;
+  for (const s of G.sys) {
+    const sc = scoreOf(s);
+    if (sc != null && sc > bs) {
+      bs = sc;
+      best = s.id;
+    }
+  }
+  return best;
+}
+const expBusy = (u, s) => s.id === u.loc || u.pend.some(x => x.id === s.id);
+function expTargetInRange(u, e) {
+  const P = e.prof.exp,
+    td = terrD(e);
+  return bestSystem(s => {
+    if (td[s.id] > P.portee || expBusy(u, s)) return null;
+    const k = known(e, s.id),
+      a = k ? age(e, s.id) : 999;
+    if (k && a < 60) return null;
+    if (P.hostile !== 'engager' && k && threatRecent(e, s.id, 30) > 0) return null;
+    const h = hops(u.loc, s.id);
+    return h > 12 ? null : (k ? a / 60 : 3) - h * 0.8 + rnd() * 0.5;
+  });
+}
+function expTargetFar(u, e) {
+  if (e.prof.exp.hostile === 'fuir') return null;
+  const best = bestSystem(s => {
+    if (known(e, s.id) || expBusy(u, s)) return null;
+    const h = hops(u.loc, s.id);
+    return h > 20 ? null : -h + rnd();
+  });
+  if (best != null && e.id === 0 && (e.cd.loin || 0) <= G.tick) {
+    e.cd.loin = G.tick + 150;
+    log('int', 'Plus rien à découvrir à portée : les explorateurs partent en exploration lointaine.', [0]);
+  }
+  return best;
+}
+function expTargetRefresh(u, e) {
+  const P = e.prof.exp,
+    net = network(e);
+  return bestSystem(s => {
+    if (net.has(s.id) || !known(e, s.id) || expBusy(u, s)) return null;
+    const a = age(e, s.id);
+    if (a < 20) return null;
+    if (P.hostile !== 'engager' && threatRecent(e, s.id, 30) > 0) return null;
+    const h = hops(u.loc, s.id);
+    return h > 12 ? null : a / 20 - h * 0.8 + rnd() * 0.5;
+  });
+}
+function aiExp(u, e) {
+  if (u.m && u.m.k === 'retour') {
+    if (!network(e).has(u.loc)) {
+      if (!u.path.length) goHome(u, e, 'rapport');
+      return;
+    }
+    upload(u, e);
+    u.m = null;
+    u.state = 'idle';
+  }
+  if (u.m && u.m.k === 'explore' && u.path.length) return;
+  if (u.found >= e.prof.exp.retour) {
+    goHome(u, e, 'rapport');
+    return;
+  }
+  let best = expTargetInRange(u, e);
+  if (best == null) best = expTargetFar(u, e);
+  if (best == null) best = expTargetRefresh(u, e);
+  if (best == null) {
+    if (u.pend.length) goHome(u, e, 'rapport');
+    else {
+      u.state = 'idle';
+      u.m = null;
+    }
+    return;
+  }
+  sendTo(u, best);
+  u.state = 'mission';
+  u.m = { k: 'explore', to: best };
+}
+function siteScore(e, P, id, s, res, from) {
+  const I = e.intel[id];
+  if (!I) return null;
+  const sit = I.sites.find(x => SITES[x.t].r === res);
+  if (!sit || sit.amt < 15) return null;
+  const th = threatRecent(e, id);
+  if (P.menace === 'fuir' && th >= 3) return null;
+  const fs = e.focusSite && e.focusSite.id === id && e.focusSite.until > G.tick ? 2.5 : 0;
+  return sit.amt / 80 - hops(from, id) * 1.2 - th * (P.menace === 'fuir' ? 2 : 0.5) + fs;
+}
+const RWT = { metal: 1, energie: 0.75, cristaux: 0.55 };
+function wantRes(e) {
+  return ['metal', 'energie', 'cristaux'].sort(
+    (a, b) => e.res[a] / stockCap(e, a) / RWT[a] - e.res[b] / stockCap(e, b) / RWT[b],
+  );
+}
+function aiExt(u, e) {
+  const P = e.prof.ext,
+    cap = extCap(e);
+  if (u.m && (u.m.k === 'retour' || u.m.k === 'vente')) {
+    if (!u.path.length) {
+      const s = G.sys[u.loc];
+      if (u.m.k === 'vente' && s.sites.some(x => x.t === 'mar')) {
+        const g = Math.round(u.cargo * 1.3);
+        gain(e, 'credits', 'marche', g);
+        e.stats.deliv.credits += g;
+        u.cargo = 0;
+      } else if (s.owner === e.id) {
+        gain(e, u.cr, 'extraction', u.cargo);
+        e.stats.deliv[u.cr] += u.cargo;
+        {
+          const X = sx(e);
+          X.trips++;
+          if (u.cargo > X.best) X.best = u.cargo;
+        }
+        (e.stats.fills = e.stats.fills || []).push(u.cargo / extCap(e));
+        if (e.stats.fills.length > 40) e.stats.fills.shift();
+        u.cargo = 0;
+      }
+      u.m = null;
+      u.state = 'idle';
+    } else return;
+  }
+  const here = G.sys[u.loc];
+  if (u.m && u.m.k === 'mine' && !u.path.length) {
+    if (P.menace === 'fuir' && enemiesHere(u)) {
+      goHome(u, e, 'menace');
+      if (e.id === 0) rep(e, 'ext', false, 'convoi rappelé, menace à ' + here.n);
+      return;
+    }
+    const site = here.sites.find(x => SITES[x.t].r === u.cr);
+    const rate = 5 * (1 + 0.2 * e.tech.extr) * (site ? 0.3 + (0.7 * site.amt) / site.max : 1);
+    if (site && site.amt > 0) {
+      const q = Math.min(rate, site.amt, cap - u.cargo);
+      site.amt -= q;
+      u.cargo += q;
+    }
+    if (u.cargo >= (cap * P.fill) / 100 || !site || site.amt < 1) {
+      if (P.vente && u.cr !== 'credits') {
+        const mk = G.sys
+            .filter(
+              s => known(e, s.id) && e.intel[s.id].sites.some(x => x.t === 'mar') && threatAt(e, s.id) === 0,
+            )
+            .map(s => s.id),
+          dp = depots(e),
+          m = nearest(u.loc, mk),
+          d = nearest(u.loc, dp);
+        if (m != null && hops(u.loc, m) < hops(u.loc, d)) {
+          sendTo(u, m);
+          u.m = { k: 'vente' };
+          u.state = 'retour';
+          return;
+        }
+      }
+      goHome(u, e, 'plein');
+    }
+    return;
+  }
+  if (u.m && u.m.k === 'mine') return;
+  const order = P.res === 'auto' ? wantRes(e) : [P.res],
+    td = terrD(e);
+  let best = null,
+    bs = -1e9,
+    res = order[0];
+  for (const r of order) {
+    for (const id in e.intel) {
+      if (td[id] > P.dist) continue;
+      const sc = siteScore(e, P, +id, null, r, u.loc);
+      if (sc != null && sc > bs) {
+        bs = sc;
+        best = +id;
+      }
+    }
+    if (best != null) {
+      res = r;
+      break;
+    }
+  }
+  if (best == null) {
+    if (e.id === 0)
+      rep(
+        e,
+        'ext',
+        false,
+        'aucun gisement ' +
+          (P.res === 'auto' ? '' : 'de ' + RL[res].toLowerCase() + ' ') +
+          'sûr à ' +
+          P.dist +
+          ' sauts',
+      );
+    return;
+  }
+  u.cr = res;
+  sendTo(u, best);
+  u.m = { k: 'mine', to: best };
+  u.state = 'mission';
+}
+function enemiesHere(u) {
+  return G.units.some(x => !x.dead && x.loc === u.loc && UT[x.t].atk > 0 && hostile(u.emp, x.emp));
+}
+function aiGar(u, e, i, n) {
+  const P = e.prof.gar;
+  if (u.hp < (u.max * P.repli) / 100 && G.sys[u.loc].owner !== e.id) {
+    goHome(u, e, 'réparation');
+    u.m = { k: 'repli' };
+    return;
+  }
+  if (u.m && u.m.k === 'repli') {
+    if (u.hp >= u.max * 0.9) u.m = null;
+    else return;
+  }
+  const nEsc = Math.round((n * P.escorte) / 100);
+  if (i < nEsc) {
+    let tgt = G.units.find(x => x.id === (u.m && u.m.esc));
+    if (!tgt || tgt.dead || !(P.escorter === 'tous' || P.escorter === tgt.t)) {
+      const taken = new Set(
+        G.units.filter(x => x.emp === e.id && x.t === 'gar' && x.m && x.m.esc).map(x => x.m.esc),
+      );
+      tgt = G.units
+        .filter(
+          x =>
+            !x.dead &&
+            x.emp === e.id &&
+            (P.escorter === 'tous' ? x.t === 'ext' || x.t === 'exp' : x.t === P.escorter) &&
+            !taken.has(x.id) &&
+            x.state !== 'idle',
+        )
+        .sort((a, b) => b.cargo - a.cargo)[0];
+    }
+    if (tgt) {
+      u.m = { k: 'escorte', esc: tgt.id };
+      u.state = 'mission';
+      const to = tgt.path.length ? tgt.path[0] : tgt.loc;
+      if (u.loc !== to && (!u.path.length || u.path[u.path.length - 1] !== to)) sendTo(u, to);
+      return;
+    }
+  }
+  if (u.path.length) return;
+  const td = terrD(e),
+    cand = G.sys.filter(s => td[s.id] <= P.rayon && known(e, s.id));
+  if (!cand.length) return;
+  const th = cand
+    .map(s => [s.id, threatAt(e, s.id) * 3 + (s.owner === e.id ? 1 : 0) + rnd() * 2])
+    .sort((a, b) => b[1] - a[1]);
+  const t = rnd() < 0.5 ? th[0][0] : pick(cand).id;
+  sendTo(u, t);
+  u.m = { k: 'patrouille' };
+  u.state = 'mission';
+}
+function aiAss(u, e, grp) {
+  const P = e.prof.ass;
+  if (u.hp < (u.max * P.repli) / 100 && !(u.m && u.m.k === 'repli')) {
+    const y = own(e)
+      .filter(s => s.bld.chantier)
+      .map(s => s.id);
+    sendTo(u, nearest(u.loc, y.length ? y : depots(e)));
+    u.m = { k: 'repli' };
+    u.state = 'retour';
+    return;
+  }
+  if (u.m && u.m.k === 'repli') {
+    if (!u.path.length && u.hp >= u.max * 0.9) {
+      u.m = null;
+      u.state = 'idle';
+    }
+    return;
+  }
+  if (u.m && u.m.k === 'attaque') {
+    const s = G.sys[u.m.to];
+    if (u.path.length) return;
+    const still =
+      (P.cible === 'pirates' ? s.repaire || enemiesHere(u) : s.owner !== null && hostile(e.id, s.owner)) ||
+      enemiesHere(u);
+    if (still) return;
+    u.m = null;
+    u.state = 'idle';
+  }
+  if (u.m) return;
+  if (u.loc !== e.cap && !G.sys[u.loc].bld.chantier && !u.path.length) {
+    sendTo(u, e.cap);
+    u.state = 'retour';
+    return;
+  }
+  if (u.path.length) return;
+}
+function groupAssault(e) {
+  const P = e.prof.ass,
+    idle = units(e, 'ass').filter(u => !u.m && !u.path.length && u.hp >= u.max * 0.8);
+  if (idle.length < P.groupe) return;
+  let tgt = null,
+    bs = -1e9;
+  const atWar = majors().some(o => hostile(e.id, o.id));
+  for (const id in e.intel) {
+    const I = e.intel[id],
+      s = +id;
+    const a = age(e, s);
+    if (a > 80) continue;
+    let sc = null;
+    if (P.cible === 'pirates' || !atWar) {
+      if (I.rep) sc = 5;
+      else {
+        const pu = I.u[4] || 0;
+        if (pu) sc = pu * 1.5;
+      }
+    } else if (P.cible === 'colonies') {
+      if (I.owner !== null && hostile(e.id, I.owner) && G.emp[I.owner].p !== 'pirate') sc = 10 - I.def;
+    } else {
+      let n = 0;
+      for (const k in I.u) if (hostile(e.id, +k)) n += I.u[k];
+      if (n) sc = n * 2 - a / 20;
+    }
+    if (sc == null) continue;
+    sc -= hops(e.cap, s) * 0.7;
+    if (sc > bs) {
+      bs = sc;
+      tgt = s;
+    }
+  }
+  if (tgt == null) {
+    if (atWar && e.id === 0) rep(e, 'ass', false, "aucune cible récente pour le groupe d'assaut");
+    return;
+  }
+  const grp = idle.slice(0, Math.max(P.groupe, idle.length));
+  for (const u of grp) {
+    sendTo(u, tgt);
+    u.m = { k: 'attaque', to: tgt };
+    u.state = 'mission';
+  }
+  rep(e, 'ass', true, 'groupe de ' + grp.length + ' en route vers ' + G.sys[tgt].n);
+}
+function bldTarget(e) {
+  const P = e.prof.bld,
+    td = terrD(e),
+    net = network(e),
+    o = own(e);
+  const busy = new Set(
+    units(e, 'bld')
+      .filter(u => u.m && u.m.to != null)
+      .map(u => u.m.to + ':' + u.m.b),
+  );
+  const options = [];
+  const dmg = o.filter(s => s.integ < 80).map(s => [s.id, 'reparer', 2 + (100 - s.integ) / 20]);
+  const add = (id, b, sc) => {
+    if (!busy.has(id + ':' + b)) options.push([id, b, sc]);
+  };
+  for (const s of G.sys) {
+    if (!known(e, s.id)) continue;
+    if (
+      !s.bld.balise &&
+      (s.owner === null || s.owner === e.id) &&
+      td[s.id] >= 1 &&
+      td[s.id] <= 3 &&
+      !net.has(s.id) &&
+      threatAt(e, s.id) === 0
+    )
+      add(s.id, 'balise', 1.5 + td[s.id] * 0.5);
+    if (s.owner === e.id && !s.bld.mine && s.sites.some(x => SITES[x.t].r)) add(s.id, 'mine', 2);
+    if (s.owner === e.id && (s.bld.tour || 0) < 4) {
+      const b = G.adj[s.id].some(
+        a => threatAt(e, a) > 0 || (G.sys[a].owner !== null && G.sys[a].owner !== e.id),
+      );
+      add(s.id, 'tourelle', b ? 2.2 : 0.6);
+    }
+    if (
+      s.owner === e.id &&
+      !s.bld.chantier &&
+      o.filter(x => x.bld.chantier).length < 1 + Math.floor(e.tech.logi / 2)
+    )
+      add(s.id, 'chantier', 1.4);
+    if (
+      P.colonie &&
+      s.owner === null &&
+      !s.repaire &&
+      (td[s.id] === 1 || (td[s.id] === 2 && o.length < 3 && G.tick > 40)) &&
+      s.hab >= 0.25 - 0.03 * e.tech.extr &&
+      threatRecent(e, s.id) === 0
+    )
+      add(s.id, 'colonie', (3 + s.hab * 2) * (e.colPick === s.id ? 5 : 1));
+  }
+  if (e.id === 0 && !e.colPick && (e.cd.col || 0) <= G.tick) {
+    const cs = options.filter(x => x[1] === 'colonie').sort((a, b) => b[2] - a[2]);
+    if (cs.length >= 2 && !G.dec.some(d => d.k === 'colonie')) {
+      addDec('colonie', { a: cs[0][0], b: cs[1][0] });
+      e.cd.col = G.tick + 90;
+      return null;
+    }
+  }
+  if (G.dec.some(d => d.k === 'colonie') && e.id === 0) {
+    const i = options.findIndex(x => x[1] === 'colonie');
+    if (i >= 0) options.splice(i, 1);
+  }
+  let cand = options;
+  if (P.focus !== 'auto') cand = options.map(x => [x[0], x[1], x[2] * (x[1] === P.focus ? 4 : 1)]);
+  const rp = P.prio === 'reparer' ? 3 : P.prio === 'construire' ? 0.4 : 1.2;
+  cand = cand.concat(dmg.map(x => [x[0], x[1], x[2] * rp]));
+  cand.sort((a, b) => b[2] - a[2]);
+  return cand[0] || null;
+}
+function aiBld(u, e) {
+  if (u.m && u.m.to != null) {
+    const s = G.sys[u.m.to];
+    if (u.path.length) return;
+    if (u.m.b === 'reparer') {
+      s.integ = Math.min(100, s.integ + 8);
+      for (const x of G.units)
+        if (!x.dead && x.emp === e.id && x.loc === s.id) x.hp = Math.min(x.max, x.hp + 2);
+      if (s.integ >= 100) {
+        u.m = null;
+        u.state = 'idle';
+        sx(e).rep++;
+        rep(e, 'bld', true, 'réparations terminées à ' + s.n);
+      }
+      return;
+    }
+    if (!u.m.paid) {
+      const w = pay(e, BLD[u.m.b].c, 'batiments');
+      if (w) {
+        rep(e, 'bld', false, BLD[u.m.b].n + ' à ' + s.n + ' en attente : ' + w);
+        u.m.wait = (u.m.wait || 0) + 1;
+        if (u.m.wait > 15) {
+          u.m = null;
+          u.state = 'idle';
+        }
+        return;
+      }
+      u.m.paid = 1;
+      u.m.w = BLD[u.m.b].w;
+    }
+    if (--u.m.w > 0) return;
+    const b = u.m.b;
+    {
+      const X = sx(e);
+      X.bld[b] = (X.bld[b] || 0) + 1;
+      X.bldT[b] = (X.bldT[b] || 0) + G.tick - (u.m.t0 || G.tick);
+    }
+    if (b === 'colonie') {
+      if (e.colPick === s.id) e.colPick = null;
+      if (s.owner === null) {
+        Object.assign(s, { owner: e.id, pop: 1, def: 1, integ: 100 });
+        log('col', e.n + ' fonde une colonie sur ' + s.n + '.', [e.id]);
+        rep(e, 'bld', true, 'colonie fondée sur ' + s.n);
+      }
+    } else if (b === 'balise') {
+      s.bld.balise = e.id + 1;
+      rep(e, 'bld', true, 'balise active à ' + s.n);
+      if (e.id === 0) log('int', 'Balise de détection active à ' + s.n + '.', [0]);
+    } else if (b === 'mine') {
+      s.bld.mine = e.id + 1;
+      rep(e, 'bld', true, 'station minière à ' + s.n);
+    } else if (b === 'tourelle') {
+      s.bld.tour = (s.bld.tour || 0) + 1;
+      s.def += 3;
+      rep(e, 'bld', true, 'tourelle installée à ' + s.n);
+    } else if (b === 'chantier') {
+      s.bld.chantier = 1;
+      rep(e, 'bld', true, 'chantier naval ouvert à ' + s.n);
+      if (e.id === 0) log('col', 'Nouveau chantier naval à ' + s.n + '.', [0]);
+    }
+    u.m = null;
+    u.state = 'idle';
+    return;
+  }
+  const t = bldTarget(e);
+  if (!t) {
+    u.state = 'idle';
+    return;
+  }
+  sendTo(u, t[0]);
+  u.m = { to: t[0], b: t[1], t0: G.tick };
+  u.state = 'mission';
+}
+
+/* pirates */
+function pirates() {
+  const P = G.emp[4];
+  if (!G.sys.some(s => s.repaire) && G.tick % 80 === 0) newLair();
+  for (const s of G.sys)
+    if (
+      s.repaire &&
+      G.tick % Math.max(18, 34 - Math.floor(G.tick / 150)) === 0 &&
+      units(P).filter(u => u.home === s.id).length < 3 + Math.floor(G.tick / 300)
+    ) {
+      const u = spawn(P, 'pir', s.id);
+      u.home = s.id;
+      u.max = u.hp = 9 + G.tick / 100;
+    }
+  for (const u of units(P)) {
+    if (u.path.length) continue;
+    if (enemiesHereAny(u)) continue;
+    const d = distFrom([u.home]);
+    let best = null,
+      bs = -1e9;
+    for (const s of G.sys) {
+      if (d[s.id] > 4) continue;
+      let sc = -d[s.id] * 0.5 + rnd();
+      for (const x of G.units)
+        if (!x.dead && x.loc === s.id && x.emp !== 4) {
+          sc += x.t === 'ext' ? 1 + (2 * x.cargo) / 40 : x.t === 'exp' ? 1 : -1.5 * (UT[x.t].atk > 0);
+        }
+      if (s.owner !== null) sc += 0.5 - s.def * 0.3;
+      if (sc > bs) {
+        bs = sc;
+        best = s.id;
+      }
+    }
+    if (best != null) sendTo(u, best);
+  }
+}
+function enemiesHereAny(u) {
+  return G.units.some(x => !x.dead && x.loc === u.loc && x.emp !== u.emp && x.emp !== 4);
+}
+
+/* déplacements */
+const extCap = e => UT.ext.cap + 10 * e.tech.extr + 10 * upk(e, 'ext');
+function speedOf(u) {
+  const e = G.emp[u.emp];
+  let s = UT[u.t].spd * (1 + 0.1 * (e.tech.prop || 0)) * (1 + 0.05 * upk(e, u.t)) * 0.4;
+  if (u.t === 'ext') s *= 1 - (0.45 * u.cargo) / extCap(e);
+  if (u.t === 'exp' && u.eq === 'carto') s *= 1.2;
+  return s;
+}
+function move() {
+  for (const u of G.units) {
+    if (u.dead || !u.path.length) continue;
+    const e = G.emp[u.emp],
+      nx = u.path[0],
+      a = G.sys[u.loc],
+      b = G.sys[nx];
+    if (
+      u.t === 'exp' &&
+      e.prof.exp.hostile === 'eviter' &&
+      threatRecent(e, nx, 30) > 0 &&
+      u.path.length > 1
+    ) {
+      const alt = bfsAvoid(u.loc, u.path[u.path.length - 1], e);
+      if (alt) u.path = alt;
+    }
+    u.prog += (speedOf(u) * 110) / Math.max(40, Math.hypot(a.x - b.x, a.y - b.y));
+    if (u.prog >= 1) {
+      u.prog = 0;
+      u.loc = nx;
+      u.path.shift();
+      arrive(u, e);
+    }
+  }
+}
+function bfsAvoid(from, to, e) {
+  const prev = new Array(G.sys.length).fill(-1);
+  prev[from] = from;
+  const q = [from];
+  while (q.length) {
+    const c = q.shift();
+    if (c === to) break;
+    for (const n of G.adj[c])
+      if (prev[n] < 0 && (n === to || threatRecent(e, n, 30) === 0)) {
+        prev[n] = c;
+        q.push(n);
+      }
+  }
+  if (prev[to] < 0) return null;
+  const p = [];
+  let c = to;
+  while (c !== from) {
+    p.unshift(c);
+    c = prev[c];
+  }
+  return p;
+}
+function arrive(u, e) {
+  if (e.p === 'pirate') return;
+  if (u.t === 'exp') exploreAt(u, e);
+  else {
+    if (network(e).has(u.loc)) observe(e, u.loc, true);
+    else u.pend = [{ ...snap(G.sys[u.loc]), seen: G.tick, id: u.loc }];
+  }
+}
+
+/* vision live : colonies, balises, unités présentes dans le réseau */
+function vision(e) {
+  const net = network(e);
+  for (const id of net) observe(e, id, true);
+  for (const u of units(e)) {
+    if (net.has(u.loc)) observe(e, u.loc, true);
+    if (u.t !== 'exp' && u.pend.length && net.has(u.loc)) {
+      for (const o of u.pend) if (!e.intel[o.id] || e.intel[o.id].seen < o.seen) e.intel[o.id] = o;
+      u.pend = [];
+    }
+  }
+}
+
+/* combat */
+/* combat : chaque phase traite un système et renvoie vrai s'il y a eu un tir */
+function targetWeight(a, b) {
+  if (a.t === 'pir') return b.t === 'ext' ? 1 + (2 * b.cargo) / 40 : b.t === 'exp' ? 0.35 : 0.6;
+  if (a.t === 'gar') return b.t === 'pir' || b.t === 'ass' ? 3 : 1;
+  return UT[b.t].atk > 0 ? 2.5 : 1;
+}
+function pickTarget(a, targets) {
+  const w = targets.map(b => targetWeight(a, b));
+  let r = rnd() * w.reduce((x, y) => x + y, 0),
+    i = 0;
+  while (i < w.length - 1 && r > w[i]) {
+    r -= w[i];
+    i++;
+  }
+  return targets[i];
+}
+function shotDamage(a, b) {
+  const ea = G.emp[a.emp],
+    eb = G.emp[b.emp];
+  const atk = UT[a.t].atk * (1 + 0.15 * (ea.tech.arme || 0)) * (1 + 0.15 * upk(ea, a.t));
+  const arm = UT[b.t].arm * (1 + 0.15 * (eb.tech.blin || 0));
+  return Math.max(0.3, atk * 0.6 - arm * 0.4);
+}
+function unitsFire(us, loc) {
+  let fought = false;
+  for (const a of us) {
+    if (!UT[a.t].atk || a.dead) continue;
+    const tg = us.filter(b => !b.dead && hostile(a.emp, b.emp));
+    if (!tg.length) continue;
+    const b = pickTarget(a, tg),
+      dmg = shotDamage(a, b);
+    b.hp -= dmg;
+    fought = true;
+    if (a.emp === 0) {
+      sx(G.emp[0]).dmgO += dmg;
+      engT(loc);
+    }
+    if (b.emp === 0) {
+      sx(G.emp[0]).dmgI += dmg;
+      engT(loc);
+    }
+    if (b.hp <= 0 && !b.dead) {
+      b.dead = 1;
+      kill(b, a);
+    }
+  }
+  return fought;
+}
+function colonyFire(us, s) {
+  if (s.owner === null || s.def <= 0) return false;
+  const hs = us.filter(b => !b.dead && hostile(s.owner, b.emp));
+  for (const b of hs) {
+    b.hp -= (s.def * 0.3) / hs.length + 0.2;
+    if (b.hp <= 0) {
+      b.dead = 1;
+      kill(b, null, s);
+    }
+  }
+  return hs.length > 0;
+}
+function lairSiege(us, s) {
+  if (!s.repaire) return false;
+  const att = us.filter(u => !u.dead && UT[u.t].atk > 0 && u.emp !== 4);
+  if (!att.length || us.some(u => !u.dead && u.emp === 4)) return false;
+  s.lairHp -= att.reduce((x, u) => x + UT[u.t].atk, 0) * 0.3;
+  if (s.lairHp <= 0) {
+    s.repaire = false;
+    const e = G.emp[att[0].emp];
+    e.stats.lairs++;
+    gain(e, 'credits', 'evenements', 150);
+    log('war', e.n + ' détruit le repaire pirate de ' + s.n + ' (+150 crédits).', [e.id]);
+  }
+  return true;
+}
+function colonySiege(us, s) {
+  if (s.owner === null) return false;
+  const att = us.filter(u => !u.dead && UT[u.t].atk > 0 && hostile(u.emp, s.owner));
+  const defended = us.some(u => !u.dead && u.emp === s.owner && UT[u.t].atk > 0);
+  if (!att.length || defended) return false;
+  s.integ = Math.max(0, s.integ - att.length * 2);
+  if (att[0].emp === 4) {
+    const e = G.emp[s.owner];
+    gain(e, 'credits', 'pillage', -Math.min(e.res.credits, 4));
+  } else {
+    s.def -= att.reduce((x, u) => x + UT[u.t].atk, 0) * 0.035;
+    if (s.def <= 0) capture(s, att[0].emp);
+  }
+  return true;
+}
+function combat() {
+  const by = {};
+  for (const u of G.units) if (!u.dead) (by[u.loc] = by[u.loc] || []).push(u);
+  for (const loc in by) {
+    const us = by[loc],
+      s = G.sys[loc];
+    const phases = [unitsFire(us, loc), colonyFire(us, s), lairSiege(us, s), colonySiege(us, s)];
+    if (phases.some(Boolean)) G.battle[loc] = G.tick;
+  }
+  G.units = G.units.filter(u => !u.dead);
+  engClose();
+}
+function engT(loc) {
+  const X = sx(G.emp[0]);
+  const g = X.eng[loc] || (X.eng[loc] = { s: +loc, t: G.tick, k: 0, l: 0 });
+  g.last = G.tick;
+  return g;
+}
+function engClose() {
+  const X = sx(G.emp[0]);
+  for (const loc in X.eng) {
+    const g = X.eng[loc];
+    if (g.last > G.tick - 8) continue;
+    delete X.eng[loc];
+    const r = g.k > g.l ? 'v' : g.l > g.k ? 'd' : 'n';
+    if (r === 'v') X.won++;
+    else if (r === 'd') X.lostB++;
+    else X.draw++;
+    X.hist.unshift({ s: g.s, t: g.t, d: g.last - g.t + 1, k: g.k, l: g.l, r });
+    if (X.hist.length > 10) X.hist.pop();
+  }
+}
+function kill(b, a, s) {
+  const eb = G.emp[b.emp];
+  if (eb.p !== 'pirate') {
+    const X = sx(eb);
+    X.loss[b.t] = (X.loss[b.t] || 0) + 1;
+    X.cause[!a ? 'def' : a.emp === 4 ? 'pir' : 'emp']++;
+  }
+  if (a && G.emp[a.emp].p !== 'pirate') {
+    const X = sx(G.emp[a.emp]);
+    X.kill[b.t] = (X.kill[b.t] || 0) + 1;
+  }
+  if (a && a.emp === 0) engT(b.loc).k++;
+  if (b.emp === 0) engT(b.loc).l++;
+  if (a) G.emp[a.emp].stats.kills++;
+  eb.stats.lostU++;
+  if (b.t === 'ext' && b.cargo > 0) eb.stats.lost += b.cargo;
+  if (b.emp === 0)
+    log(
+      'war',
+      UT[b.t].n +
+        (b.t === 'exp' ? ' ' + EQ[b.eq].toLowerCase() : '') +
+        ' détruit à ' +
+        G.sys[b.loc].n +
+        (a ? ' par ' + (a.emp === 4 ? 'des pirates' : G.emp[a.emp].n) : ' par les défenses') +
+        (b.t === 'ext' && b.cargo > 0
+          ? ', ' + Math.round(b.cargo) + ' ' + RL[b.cr].toLowerCase() + ' perdus'
+          : '') +
+        '.',
+      [0],
+    );
+  else if (a && a.emp === 0 && b.emp !== 4)
+    log('war', UT[b.t].n + ' de ' + eb.n + ' détruit à ' + G.sys[b.loc].n + '.', [0, b.emp]);
+}
+function capture(s, nw) {
+  const old = G.emp[s.owner],
+    ne = G.emp[nw];
+  sx(ne).capt++;
+  sx(old).captL++;
+  s.owner = nw;
+  s.pop = Math.max(0.5, s.pop * 0.6);
+  s.def = 2;
+  s.integ = 50;
+  s.bld.chantier = 0;
+  if (old.id === 0 || nw === 0 || known(G.emp[0], s.id))
+    log('war', ne.n + " s'empare de " + s.n + ' (' + old.n + ').', [nw, old.id]);
+  if (old.cap === s.id) {
+    const o = own(old).sort((a, b) => b.pop - a.pop)[0];
+    if (o) {
+      old.cap = o.id;
+      o.bld.chantier = 1;
+    } else {
+      old.alive = false;
+      for (const u of units(old)) u.dead = 1;
+      log('war', old.n + ' est anéanti.', [old.id]);
+    }
+  }
+}
+
+/* économie et recherche */
+function economy(e) {
+  if (e.p === 'pirate') return;
+  if (e.fa) {
+    e.fr = e.fr || {};
+    for (const r in e.fa) {
+      const F = (e.fr[r] = e.fr[r] || {});
+      for (const k in e.fa[r]) F[k] = (F[k] || 0) + e.fa[r][k];
+    }
+    e.fa = {};
+  }
+  if (G.tick % 20 === 0 && e.fr) {
+    e.fl = {};
+    for (const r in e.fr) {
+      e.fl[r] = {};
+      for (const k in e.fr[r]) e.fl[r][k] = e.fr[r][k] / 20;
+    }
+    e.fr = {};
+  }
+  const before = { ...e.res },
+    o = own(e);
+  for (const s of o) {
+    const k = s.integ / 100;
+    gain(e, 'credits', 'colonies', (0.2 + 0.1 * s.pop) * k);
+    gain(e, 'metal', 'colonies', (0.25 + 0.05 * s.pop) * k);
+    gain(e, 'energie', 'colonies', (0.45 + 0.06 * s.pop) * k);
+    gain(e, 'cristaux', 'colonies', 0.03 * s.pop * k);
+    const base = (4 + s.pop + 4 * (s.bld.tour || 0)) * (s.id === e.cap ? 2 : 1);
+    if (s.def < base) s.def = Math.min(base, s.def + 0.08);
+    if (s.pop < 1 + s.hab * 5) s.pop += 0.012 * (0.5 + s.hab);
+    if (s.integ < 100 && !G.units.some(u => u.loc === s.id && hostile(s.owner, u.emp)))
+      s.integ = Math.min(100, s.integ + 0.15);
+    if (s.bld.mine === e.id + 1)
+      for (const st of s.sites) {
+        const r = SITES[st.t].r;
+        if (r && st.amt > 0) {
+          const q = Math.min(1.5 * (1 + 0.2 * e.tech.extr) * (0.35 + (0.65 * st.amt) / st.max), st.amt);
+          st.amt -= q * 0.5;
+          gain(e, r, 'mines', q * k);
+        }
+      }
+    for (const u of G.units)
+      if (!u.dead && u.emp === e.id && u.loc === s.id && !u.path.length && u.hp < u.max)
+        u.hp = Math.min(u.max, u.hp + (s.bld.chantier ? 1 : 0.3));
+  }
+  gain(e, 'energie', 'entretien', -units(e).length * 0.12);
+  for (const k of RES) {
+    const c = clamp(e.res[k], 0, stockCap(e, k));
+    if (c < e.res[k]) flow(e, k, 'plafond', c - e.res[k]);
+    e.res[k] = c;
+  }
+  for (const k of RES) {
+    const d = e.res[k] - before[k];
+    e.inc[k] = e.inc[k] * 0.85 + d * 0.15;
+  }
+  const f = e.focus === 'auto' ? autoFocus(e) : e.focus;
+  e.cur = f;
+  if (f && e.tech[f] < TMAX) {
+    const q = Math.min(e.res.cristaux, 0.8 + 0.25 * o.length);
+    gain(e, 'cristaux', 'recherche', -q);
+    e.rp[f] += q;
+    const c = tcost(e.tech[f]);
+    if (e.rp[f] >= c) {
+      e.rp[f] -= c;
+      e.tech[f]++;
+      if (e.id === 0) log('sci', 'Percée : ' + TN[f] + ' niveau ' + e.tech[f] + '.', [0]);
+    }
+  }
+}
+const tcost = l => Math.round(30 * Math.pow(l + 1, 1.8));
+const RW = {
+  joueur: { extr: 3, capt: 2, prop: 2, logi: 2, arme: 1, blin: 1 },
+  xeno: { arme: 3, blin: 2, prop: 2, logi: 1, extr: 1, capt: 1 },
+  marchand: { extr: 3, logi: 3, prop: 2, capt: 1, arme: 0.5, blin: 0.5 },
+  mystique: { blin: 3, capt: 2, logi: 2, extr: 2, arme: 1, prop: 1 },
+};
+function autoFocus(e) {
+  const w = RW[e.p] || RW.joueur;
+  let best = null,
+    bs = -1;
+  for (const t of TECH) {
+    if (e.tech[t.k] >= TMAX) continue;
+    const s = (w[t.k] || 1) / (1 + e.tech[t.k]);
+    if (s > bs) {
+      bs = s;
+      best = t.k;
+    }
+  }
+  return best;
+}
+/* diplomatie */
+function setRel(a, b, v) {
+  a.rel[b.id] = b.rel[a.id] = clamp(v, -100, 100);
+}
+const border = (a, b) => {
+  const d = terrD(a);
+  return own(b).some(s => d[s.id] <= 2);
+};
+function declareWar(a, b) {
+  a.status[b.id] = b.status[a.id] = 'guerre';
+  a.wt[b.id] = b.wt[a.id] = 0;
+  setRel(a, b, a.rel[b.id] - 30);
+  log('war', a.n + ' déclare la guerre à ' + b.n + '.', [a.id, b.id]);
+}
+function makePeace(a, b) {
+  a.status[b.id] = b.status[a.id] = 'paix';
+  setRel(a, b, a.rel[b.id] + 10);
+  for (const u of [...units(a, 'ass'), ...units(b, 'ass')])
+    if (u.m && u.m.k === 'attaque') {
+      u.m = null;
+      u.state = 'idle';
+    }
+  log('dip', 'Paix signée entre ' + a.n + ' et ' + b.n + '.', [a.id, b.id]);
+}
+/* diplomatie : dérive des relations pour chaque paire, puis initiatives de chaque empire */
+function relationDrift(a, b) {
+  const st = a.status[b.id];
+  let d = 0;
+  if (border(a, b)) d -= 0.06;
+  if (st === 'traite') d += 0.12;
+  if (st === 'guerre') {
+    d -= 0.04;
+    a.wt[b.id] = b.wt[a.id] = (a.wt[b.id] || 0) + 1;
+  }
+  if (a.p === 'xeno' || b.p === 'xeno') d -= 0.05;
+  if ((a.p === 'marchand' || b.p === 'marchand') && st === 'traite') d += 0.08;
+  if (st === 'guerre' && a.id && b.id && a.wt[b.id] > 160) {
+    makePeace(a, b);
+    return;
+  }
+  setRel(a, b, a.rel[b.id] + d);
+  if (st !== 'traite') return;
+  if (a.rel[b.id] < -30) {
+    a.status[b.id] = b.status[a.id] = 'paix';
+    log('dip', 'Traité rompu entre ' + a.n + ' et ' + b.n + '.', [a.id, b.id]);
+  } else for (const e of [a, b]) gain(e, 'credits', 'traites', 0.5);
+}
+function considerWar(e, contacts) {
+  if (e.dip.war === 'jamais' || contacts.some(o => hostile(e.id, o.id))) return;
+  const ratio = e.dip.war === 'ecrasant' ? 1.6 : 1.35;
+  const t = contacts
+    .filter(o => e.status[o.id] === 'paix' && border(e, o) && combatPow(o) * ratio < combatPow(e))
+    .sort((x, y) => combatPow(x) - combatPow(y))[0];
+  if (!t || e.res.credits < 40) return;
+  gain(e, 'credits', 'diplomatie', -40);
+  declareWar(e, t);
+  rep(e, 'dip', true, 'guerre déclarée à ' + t.n);
+}
+function considerPeace(e, contacts) {
+  const D = e.dip;
+  for (const o of contacts.filter(o => hostile(e.id, o.id))) {
+    if ((e.wt[o.id] || 0) < 25 || (e.tcd['p' + o.id] || 0) > G.tick) continue;
+    if (D.peace === 'jamais') continue;
+    if (D.peace === 'perte' && combatPow(o) < combatPow(e) * 0.9) continue;
+    e.tcd['p' + o.id] = G.tick + (o.id === 0 ? 150 : 30);
+    if (o.id === 0) addDec('paix', { o: e.id });
+    else if (o.dip.peace !== 'jamais' && (combatPow(e) > combatPow(o) * 0.8 || (o.wt[e.id] || 0) > 90))
+      makePeace(e, o);
+  }
+}
+const treatyFloor = e => (e.dip.treaty === 'toujours' ? 0 : 20);
+function considerTreaty(e, contacts) {
+  if (e.dip.treaty === 'jamais') return;
+  const t = contacts
+    .filter(o => e.status[o.id] === 'paix' && e.rel[o.id] > treatyFloor(e) && (e.tcd[o.id] || 0) <= G.tick)
+    .sort((x, y) => e.rel[y.id] - e.rel[x.id])[0];
+  if (!t || e.res.credits < 20) return;
+  e.tcd[t.id] = G.tick + 40;
+  gain(e, 'credits', 'diplomatie', -20);
+  if (t.id === 0) addDec('traite', { o: e.id });
+  else if (t.dip.treaty !== 'jamais' && e.rel[t.id] > treatyFloor(t)) {
+    e.status[t.id] = t.status[e.id] = 'traite';
+    setRel(e, t, e.rel[t.id] + 8);
+    log('dip', 'Traité signé entre ' + e.n + ' et ' + t.n + '.', [e.id, t.id]);
+    rep(e, 'dip', true, 'traité signé avec ' + t.n);
+  }
+}
+function diplomacy() {
+  const M = majors();
+  for (const a of M) for (const b of M) if (a.id < b.id) relationDrift(a, b);
+  for (const e of M) {
+    if (G.tick % 5 !== e.id) continue;
+    const contacts = M.filter(o => o !== e && e.contact[o.id]);
+    considerWar(e, contacts);
+    considerPeace(e, contacts);
+    considerTreaty(e, contacts);
+  }
+}
+/* décisions */
+const norm8 = s =>
+    String(s)
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .toUpperCase()
+      .slice(0, 10),
+  fmtR = n => '' + Math.round(n);
+const DEC = {
+  convoi: {
+    mk: d => {
+      const s = G.sys[d.s];
+      return {
+        title: 'Convoi menacé à ' + s.n,
+        sh: 'CONVOI !',
+        q: 'CONVOI MENACE',
+        so: ['RAPPELER', 'ESCORTER', 'CONTINUER'],
+        ic: 'alerte',
+        def: G.emp[0].dip.temper === 'audacieuse' ? 2 : 0,
+        ck: [
+          ['ALERTE', 'CONVOI'],
+          ['POSITION', s.n],
+          ['HOSTILES', d.n + ' UNITE' + (d.n > 1 ? 'S' : '')],
+          ['RAPPELER', 'CARGO SAUF'],
+          ['ESCORTER', 'GARDE ENVOYE'],
+        ],
+      };
+    },
+    fx: (d, i) => {
+      const p = G.emp[0],
+        u = G.units.find(x => x.id === d.u && !x.dead);
+      if (!u) return;
+      if (i === 0) {
+        goHome(u, p, 'menace');
+        log('int', 'Convoi rappelé depuis ' + G.sys[u.loc].n + '.', [0]);
+      } else if (i === 1) {
+        const g = units(p, 'gar').sort((a, b) => hops(a.loc, u.loc) - hops(b.loc, u.loc))[0];
+        if (g) {
+          g.m = { k: 'escorte', esc: u.id };
+          sendTo(g, u.loc);
+          log('int', 'Un garde part escorter le convoi de ' + G.sys[u.loc].n + '.', [0]);
+        }
+      }
+    },
+  },
+  colonie: {
+    mk: d => {
+      const A = G.sys[d.a],
+        B = G.sys[d.b],
+        ds = s =>
+          s.sites
+            .filter(x => SITES[x.t].r)
+            .map(x => ({ ast: 'MET', gaz: 'ENE', cri: 'CRI' })[x.t])
+            .join(' ') || '-';
+      return {
+        title: 'Choisir la prochaine colonie',
+        sh: 'COLONIE ?',
+        q: 'PROCHAINE COLONIE',
+        so: [norm8(A.n), norm8(B.n)],
+        ic: 'planete',
+        def: 0,
+        ck: [
+          ['DECISION', 'COLONIE ?'],
+          [norm8(A.n), 'HAB ' + Math.round(A.hab * 100) + '%'],
+          [norm8(A.n), ds(A)],
+          [norm8(B.n), 'HAB ' + Math.round(B.hab * 100) + '%'],
+          [norm8(B.n), ds(B)],
+        ],
+      };
+    },
+    fx: (d, i) => {
+      const p = G.emp[0];
+      p.colPick = i === 0 ? d.a : d.b;
+      log('col', 'Prochaine colonie : ' + G.sys[p.colPick].n + '.', [0]);
+    },
+  },
+  marchand: {
+    mk: d => {
+      const v = d.sens === 'vente',
+        q = v ? 200 : 150,
+        pr = v ? 130 : 110;
+      Object.assign(d, { q_: q, pr });
+      return {
+        title: 'Marchand itinérant',
+        sh: 'MARCHAND',
+        q: v
+          ? 'VENDRE ' + q + ' ' + RL[d.r].toUpperCase().slice(0, 4) + '.'
+          : 'ACHETER ' + q + ' ' + RL[d.r].toUpperCase().slice(0, 4) + '.',
+        so: ['ACCEPTER', 'REFUSER'],
+        ic: 'metal',
+        def: 0,
+        ck: [
+          ['OFFRE', v ? 'ACHETE' : 'VEND'],
+          ['QUANTITE', q + ' ' + RL[d.r].toUpperCase().slice(0, 3)],
+          ['PRIX', (v ? '+' : '-') + pr + ' CR'],
+          ['VOTRE STOCK', fmtR(G.emp[0].res[v ? d.r : 'credits'])],
+        ],
+      };
+    },
+    fx: (d, i) => {
+      const p = G.emp[0];
+      if (i !== 0) return;
+      if (d.sens === 'vente') {
+        if (p.res[d.r] < d.q_) return;
+        gain(p, d.r, 'marche', -d.q_);
+        gain(p, 'credits', 'marche', d.pr);
+      } else {
+        if (p.res.credits < d.pr) return;
+        gain(p, 'credits', 'marche', -d.pr);
+        gain(p, d.r, 'marche', d.q_);
+      }
+      log('evt', 'Marché conclu avec un marchand itinérant.', [0]);
+    },
+  },
+  sabotage: {
+    mk: d => {
+      const o = G.emp[d.o];
+      return {
+        title: 'Porte stellaire de ' + o.n,
+        sh: 'SABOTER ?',
+        q: 'PORTE ' + o.sh,
+        so: ['SABOTER', 'LAISSER'],
+        em: o.id,
+        def: 1,
+        ck: [
+          ['PORTE ' + o.sh, 'PHASE ' + o.gate.ph + '/' + GATE.length],
+          ['SABOTER', '-150 CR'],
+          ['SABOTER', 'PHASE -1'],
+          ['SABOTER', 'REL -30'],
+          ['ECHEC', '1 SUR 4'],
+        ],
+      };
+    },
+    fx: (d, i) => {
+      const p = G.emp[0],
+        o = G.emp[d.o];
+      if (i !== 0) return;
+      if (p.res.credits < 150) {
+        log('dip', 'Sabotage annulé : crédits insuffisants.', [0]);
+        return;
+      }
+      gain(p, 'credits', 'diplomatie', -150);
+      setRel(p, o, p.rel[o.id] - 30);
+      if (rnd() < 0.75) {
+        o.gate.ph = Math.max(0, o.gate.ph - 1);
+        o.gate.pts = { metal: 0, energie: 0, cristaux: 0, credits: 0 };
+        sx(p).sab++;
+        log(
+          'dip',
+          'Sabotage réussi : la porte stellaire de ' +
+            o.n +
+            ' recule à la phase ' +
+            o.gate.ph +
+            ' (relation -30).',
+          [0, o.id],
+        );
+      } else log('dip', 'Sabotage manqué contre ' + o.n + ' (relation -30).', [0, o.id]);
+    },
+  },
+  aide: {
+    mk: d => {
+      const o = G.emp[d.o],
+        f = G.emp[d.f];
+      return {
+        title: o.n + " demande de l'aide",
+        sh: 'AIDE ?',
+        q: 'AIDER ' + o.sh,
+        so: ['ENVOYER', 'REFUSER'],
+        em: o.id,
+        def: G.emp[0].dip.temper === 'audacieuse' ? 1 : 0,
+        ck: [
+          ['DEMANDE DE', o.sh],
+          ['EN GUERRE', 'CONTRE ' + f.sh],
+          ['ENVOYER', '-80 MET -40 CR'],
+          ['ENVOYER', 'REL +12'],
+          ['REFUSER', 'REL -6'],
+        ],
+      };
+    },
+    fx: (d, i) => {
+      const p = G.emp[0],
+        o = G.emp[d.o];
+      if (i === 0 && p.res.metal >= 80 && p.res.credits >= 40) {
+        gain(p, 'metal', 'diplomatie', -80);
+        gain(p, 'credits', 'diplomatie', -40);
+        gain(o, 'metal', 'diplomatie', 80);
+        setRel(p, o, p.rel[o.id] + 12);
+        log('dip', "Livraison d'armes à " + o.n + ' (relation +12).', [0, o.id]);
+      } else {
+        setRel(p, o, p.rel[o.id] - 6);
+        log('dip', o.n + " n'a pas reçu d'aide (relation -6).", [0, o.id]);
+      }
+    },
+  },
+  gisement: {
+    mk: d => ({
+      title: 'Gisement riche à ' + G.sys[d.s].n,
+      sh: 'GISEMENT',
+      q: 'GISEMENT RICHE',
+      so: ['PRIORISER', 'IGNORER'],
+      ic: d.r === 'metal' ? 'metal' : d.r === 'energie' ? 'energie' : 'science',
+      def: 0,
+      ck: [
+        ['DECOUVERTE A', G.sys[d.s].n],
+        ['RESSOURCE', RL[d.r].toUpperCase()],
+        ['RESERVE', fmtR(d.amt)],
+        ['PRIORISER', '80 CYCLES'],
+      ],
+    }),
+    fx: (d, i) => {
+      const p = G.emp[0];
+      if (i === 0) {
+        p.focusSite = { id: d.s, until: G.tick + 80 };
+        log('int', 'Les extracteurs priorisent le gisement de ' + G.sys[d.s].n + '.', [0]);
+      }
+    },
+  },
+  traite: {
+    mk: d => {
+      const o = G.emp[d.o];
+      const r = Math.round(G.emp[0].rel[o.id]);
+      return {
+        q: 'TRAITE ' + o.sh,
+        ck: [
+          ['DECISION', 'TRAITE ?'],
+          ['PROPOSE PAR', o.sh],
+          ['RELATION', (r >= 0 ? '+' : '') + r],
+          ['SI SIGNE', '+0,5 CR/C'],
+          ['SI SIGNE', 'PAS DE GUERRE'],
+          ['SI REFUSE', 'REL -8'],
+        ],
+        title: 'Traité proposé par ' + o.n,
+        sh: 'TRAITE ?',
+        so: ['SIGNER', 'REFUSER'],
+        info: 'REL ' + (G.emp[0].rel[o.id] >= 0 ? '+' : '') + Math.round(G.emp[0].rel[o.id]),
+        em: o.id,
+        def: G.emp[0].dip.temper === 'audacieuse' ? 1 : 0,
+      };
+    },
+    fx: (d, i) => {
+      const o = G.emp[d.o],
+        me = G.emp[0];
+      if (!o.alive) return;
+      if (i === 0 && me.status[o.id] === 'paix') {
+        me.status[o.id] = o.status[0] = 'traite';
+        setRel(me, o, me.rel[o.id] + 10);
+        log('dip', 'Traité signé avec ' + o.n + '.', [0, o.id]);
+      } else {
+        setRel(me, o, me.rel[o.id] - 8);
+        log('dip', 'Traité refusé, ' + o.n + ' le prend mal.', [0, o.id]);
+      }
+    },
+  },
+  paix: {
+    mk: d => {
+      const o = G.emp[d.o];
+      const rf = (combatPow(G.emp[0]) / Math.max(1, combatPow(o))).toFixed(1).replace('.', ',');
+      return {
+        q: 'PAIX ' + o.sh,
+        ck: [
+          ['DECISION', 'PAIX ?'],
+          ['DEMANDE PAR', o.sh],
+          ['EN GUERRE', (G.emp[0].wt[o.id] || 0) + ' CYCLES'],
+          ['NOTRE FORCE', 'X' + rf],
+        ],
+        title: o.n + ' demande la paix',
+        sh: 'PAIX ?',
+        so: ['ACCEPTER', 'CONTINUER'],
+        info: 'FORCE X' + (combatPow(G.emp[0]) / Math.max(1, combatPow(o))).toFixed(1).replace('.', ','),
+        em: o.id,
+        def: G.emp[0].dip.temper === 'audacieuse' && combatPow(G.emp[0]) > combatPow(o) * 1.3 ? 1 : 0,
+      };
+    },
+    fx: (d, i) => {
+      const o = G.emp[d.o];
+      if (!o.alive) return;
+      if (i === 0 && hostile(0, o.id)) makePeace(G.emp[0], o);
+      else log('war', 'La guerre contre ' + o.n + ' continue.', [0, o.id]);
+    },
+  },
+  anomalie: {
+    mk: d => ({
+      q: 'ANOMALIE',
+      ck: [
+        ['DECISION', 'ANOMALIE'],
+        ['DECOUVERTE A', G.sys[d.s].n],
+        ['ETUDIER', 'RECHERCHE'],
+        ['EXPLOITER', '+80 CRISTAUX'],
+        ['RISQUE', 'PIEGE'],
+      ],
+      title: 'Anomalie analysée à ' + G.sys[d.s].n,
+      sh: 'ANOMALIE',
+      so: ['ETUDIER', 'EXPLOITER', 'IGNORER'],
+      info: G.sys[d.s].n,
+      ic: 'science',
+      def: G.emp[0].dip.temper === 'audacieuse' ? 1 : 0,
+    }),
+    fx: (d, i) => {
+      const me = G.emp[0],
+        s = G.sys[d.s];
+      if (i === 0) {
+        const k = me.cur || autoFocus(me);
+        if (k) {
+          me.rp[k] += tcost(me.tech[k]) * 0.6;
+          log(
+            'sci',
+            "Étude de l'anomalie de " + s.n + ' : la recherche en ' + TN[k] + ' progresse nettement.',
+            [0],
+          );
+        }
+      } else if (i === 1) {
+        if (rnd() < 0.65) {
+          gain(me, 'cristaux', 'evenements', 80);
+          log('evt', "Exploitation de l'anomalie de " + s.n + ' : +80 cristaux.', [0]);
+        } else {
+          const P = G.emp[4];
+          for (let k = 0; k < 2; k++) {
+            const u = spawn(P, 'pir', s.id);
+            u.home = s.id;
+          }
+          log('evt', "L'anomalie de " + s.n + ' était un piège : des pillards en surgissent.', [0]);
+        }
+      } else log('evt', 'Anomalie de ' + s.n + ' laissée intacte.', [0]);
+    },
+  },
+  epave: {
+    mk: d => ({
+      q: 'EPAVE',
+      ck: [
+        ['DECISION', 'EPAVE'],
+        ['REPEREE A', G.sys[d.s].n],
+        ['RECUPERER', 'CREDITS'],
+        ['RISQUE', 'PIEGE'],
+        ['SIGNALER', 'REPUTATION'],
+      ],
+      title: 'Épave repérée à ' + G.sys[d.s].n,
+      sh: 'EPAVE',
+      so: ['RECUPERER', 'SIGNALER'],
+      info: G.sys[d.s].n,
+      ic: 'alerte',
+      def: G.emp[0].dip.temper === 'audacieuse' ? 0 : 1,
+    }),
+    fx: (d, i) => {
+      const me = G.emp[0],
+        s = G.sys[d.s];
+      if (i === 0) {
+        if (rnd() < 0.75) {
+          const g = ri(60, 140);
+          gain(me, 'credits', 'evenements', g);
+          log('evt', 'Épave de ' + s.n + ' récupérée : +' + g + ' crédits.', [0]);
+        } else {
+          const P = G.emp[4];
+          const u = spawn(P, 'pir', s.id);
+          u.home = s.id;
+          log('evt', "L'épave de " + s.n + ' cachait une balise pirate.', [0]);
+        }
+      } else {
+        for (const o of majors()) if (o.id) setRel(me, o, me.rel[o.id] + 2);
+        log('evt', 'Épave de ' + s.n + ' signalée aux autorités galactiques (réputation +2).', [0]);
+      }
+    },
+  },
+};
+function addDec(k, p) {
+  if (G.dec.some(d => d.k === k && d.o === p.o && d.s === p.s)) return;
+  if (G.dec.length >= 3 && k !== 'paix' && k !== 'traite') return;
+  const d = { id: G.nid++, k, ...p, t: G.tick, ttl: 30 };
+  Object.assign(d, DEC[k].mk(d));
+  G.dec.push(d);
+  log('dec', 'Décision : ' + d.title, [0]);
+}
+function decide(id, i, auto) {
+  const d = G.dec.find(x => x.id === id);
+  if (!d) return;
+  G.dec = G.dec.filter(x => x !== d);
+  {
+    const X = sx(G.emp[0]);
+    X.dec[d.k] = (X.dec[d.k] || 0) + 1;
+    if (auto) X.decAuto++;
+  }
+  DEC[d.k].fx(d, i);
+  if (auto) log('dec', 'Décision par défaut : ' + d.so[i].toLowerCase() + '.', [0]);
+}
+
+/* débouchés : améliorations et porte stellaire */
+const UPMAX = 5,
+  upCost = l => ({ metal: 140 * (l + 1), energie: 70 * (l + 1), credits: 50 * (l + 1) });
+const GATE = [0, 1, 2, 3, 4].map(i => ({
+  metal: Math.round(900 * Math.pow(1.5, i)),
+  energie: Math.round(650 * Math.pow(1.5, i)),
+  cristaux: Math.round(260 * Math.pow(1.5, i)),
+  credits: Math.round(420 * Math.pow(1.5, i)),
+}));
+function buyUp(e, t, manual) {
+  if (upk(e, t) >= UPMAX) return 'niveau maximum';
+  const c = upCost(upk(e, t));
+  for (const k in c)
+    if (e.res[k] < c[k] + (manual ? 0 : stockCap(e, k) * 0.3)) return 'manque de ' + RL[k].toLowerCase();
+  pay(e, c, 'ameliorations');
+  e.up[t]++;
+  for (const u of units(e, t)) {
+    const r = u.hp / u.max;
+    u.max *= (1.15 / (1 + 0.15 * (e.up[t] - 1))) * (1 + 0.15 * (e.up[t] - 1));
+    u.max = UT[t].hp * (1 + 0.15 * e.tech.blin) * (1 + 0.15 * e.up[t]);
+    u.hp = u.max * r;
+  }
+  if (e.id === 0) log('sci', 'Amélioration : ' + UT[t].np.toLowerCase() + ' niveau ' + e.up[t] + '.', [0]);
+  return null;
+}
+function surplus(e) {
+  if (e.p === 'pirate') return;
+  const m = e.surplus;
+  if (m !== 'porte' && G.tick % 6 === 0) {
+    const order = [e.upPrio, ...TYPES.filter(t => t !== e.upPrio)].sort(
+      (a, b) => (a === e.upPrio ? -1 : 0) || upk(e, a) - upk(e, b),
+    );
+    for (const t of order) {
+      if (upk(e, t) >= UPMAX) continue;
+      if (!buyUp(e, t, false)) break;
+      break;
+    }
+  }
+  if (m !== 'ameliorations' && e.gate.ph < GATE.length) {
+    let done = true;
+    for (const r of RES) {
+      const rem = gateNeed(e, r) - e.gate.pts[r];
+      if (rem <= 0) continue;
+      done = false;
+      const over = e.res[r] - stockCap(e, r) * keepOf(e);
+      if (over > 0) {
+        const q = Math.min(rem, over * 0.08);
+        e.res[r] -= q;
+        flow(e, r, 'porte', -q);
+        e.gate.pts[r] += q;
+      }
+    }
+    if (done) {
+      e.gate.ph++;
+      e.gate.pts = { metal: 0, energie: 0, cristaux: 0, credits: 0 };
+      log(
+        e.id === 0 ? 'sci' : 'evt',
+        (e.id === 0 ? 'Porte stellaire' : 'Porte stellaire de ' + e.n) +
+          ' : phase ' +
+          e.gate.ph +
+          ' sur ' +
+          GATE.length +
+          ' terminée.',
+        [e.id],
+      );
+    }
+  }
+}
+/* objectifs */
+const OBJ = [
+  { n: 'Explorer 12 systèmes', f: e => Object.keys(e.intel).length, v: 12, r: { credits: 80 } },
+  { n: 'Posséder 3 colonies', f: e => own(e).length, v: 3, r: { metal: 150 } },
+  {
+    n: 'Poser une balise de détection',
+    f: e => G.sys.filter(s => s.bld.balise === e.id + 1).length,
+    v: 1,
+    r: { cristaux: 60 },
+  },
+  {
+    n: 'Livrer 1 000 ressources',
+    f: e => Math.round(RES.reduce((a, k) => a + e.stats.deliv[k], 0)),
+    v: 1000,
+    r: { credits: 120 },
+  },
+  {
+    n: 'Acheter une amélioration',
+    f: e => TYPES.reduce((a, t) => a + upk(e, t), 0),
+    v: 1,
+    r: { energie: 120 },
+  },
+  { n: 'Posséder 5 colonies', f: e => own(e).length, v: 5, r: { metal: 250, energie: 150 } },
+  { n: 'Détruire un repaire pirate', f: e => e.stats.lairs, v: 1, r: { credits: 200 } },
+  {
+    n: 'Atteindre 10 niveaux de recherche',
+    f: e => TECH.reduce((a, t) => a + e.tech[t.k], 0),
+    v: 10,
+    r: { cristaux: 150 },
+  },
+  { n: 'Explorer 25 systèmes', f: e => Object.keys(e.intel).length, v: 25, r: { credits: 200 } },
+  { n: 'Terminer la phase 1 de la porte stellaire', f: e => e.gate.ph, v: 1, r: { metal: 300 } },
+  { n: 'Posséder 8 colonies', f: e => own(e).length, v: 8, r: { credits: 300, metal: 300 } },
+  { n: 'Terminer la phase 3 de la porte stellaire', f: e => e.gate.ph, v: 3, r: { cristaux: 300 } },
+  {
+    n: 'Atteindre 25 niveaux de recherche',
+    f: e => TECH.reduce((a, t) => a + e.tech[t.k], 0),
+    v: 25,
+    r: { credits: 400 },
+  },
+];
+const objActive = e => {
+  e.od = e.od || [];
+  return OBJ.map((o, i) => i)
+    .filter(i => !e.od.includes(i))
+    .slice(0, 4);
+};
+function objectives() {
+  const e = G.emp[0];
+  for (const i of objActive(e)) {
+    const o = OBJ[i];
+    if (o.f(e) < o.v) continue;
+    e.od.push(i);
+    e.obj = e.od.length;
+    for (const k in o.r) gain(e, k, 'objectifs', o.r[k]);
+    log(
+      'evt',
+      'Objectif atteint : ' +
+        o.n.toLowerCase() +
+        ' (' +
+        Object.entries(o.r)
+          .map(([k, v]) => '+' + v + ' ' + RL[k].toLowerCase())
+          .join(', ') +
+        ').',
+      [0],
+    );
+  }
+}
+/* décisions déclenchées par la situation */
+function situations() {
+  const p = G.emp[0];
+  if (!p.alive) return;
+  const cd = p.cd,
+    ok = k => (cd[k] || 0) <= G.tick;
+  if (ok('conv'))
+    for (const u of units(p, 'ext')) {
+      if (u.cargo < 15) continue;
+      const near = [u.loc, ...(u.path.length ? [u.path[0]] : [])];
+      const en = G.units.filter(
+        x => !x.dead && near.includes(x.loc) && UT[x.t].atk > 0 && hostile(0, x.emp),
+      ).length;
+      if (!en || !network(p).has(u.loc)) continue;
+      if (G.units.some(x => !x.dead && x.emp === 0 && x.t === 'gar' && x.loc === u.loc)) continue;
+      addDec('convoi', { u: u.id, s: u.loc, n: en });
+      cd.conv = G.tick + 45;
+      break;
+    }
+  if (ok('mar') && G.tick > 40 && rnd() < 0.006) {
+    const hi = RES.filter(r => r !== 'credits' && p.res[r] > stockCap(p, r) * 0.6);
+    if (hi.length) {
+      addDec('marchand', { r: pick(hi), sens: 'vente' });
+      cd.mar = G.tick + 240;
+    } else if (p.res.credits > 180) {
+      addDec('marchand', { r: wantRes(p)[0], sens: 'achat' });
+      cd.mar = G.tick + 240;
+    }
+  }
+  if (ok('sab'))
+    for (const o of majors()) {
+      if (o.id === 0 || !p.contact[o.id] || o.gate.ph < 3) continue;
+      p.sabS = p.sabS || {};
+      if (p.sabS[o.id] === o.gate.ph) continue;
+      p.sabS[o.id] = o.gate.ph;
+      addDec('sabotage', { o: o.id });
+      cd.sab = G.tick + 60;
+      break;
+    }
+  if (ok('aide'))
+    for (const o of majors()) {
+      if (o.id === 0 || !ally(0, o.id)) continue;
+      const foe = majors().find(x => x.id !== 0 && hostile(o.id, x.id));
+      if (foe && rnd() < 0.02) {
+        addDec('aide', { o: o.id, f: foe.id });
+        cd.aide = G.tick + 140;
+        break;
+      }
+    }
+}
+
+/* statistiques pour le tableau de bord */
+function stats() {
+  const p = G.emp[0],
+    ks = Object.keys(p.intel).map(Number),
+    ages = ks.map(id => age(p, id));
+  const cu = units(p).filter(u => UT[u.t].atk > 0),
+    avail = cu.length
+      ? cu.filter(u => u.hp >= u.max * 0.6 && !(u.m && u.m.k === 'repli')).length / cu.length
+      : 1;
+  const rec = {
+    t: G.tick,
+    res: { ...p.res },
+    deliv: { ...p.stats.deliv },
+    lost: p.stats.lost,
+    lostU: p.stats.lostU,
+    fresh: ages.length ? ages.reduce((a, b) => a + Math.min(b, 150), 0) / ages.length : 0,
+    known: ks.length,
+    avail,
+    units: units(p).length,
+    pow: combatPow(p),
+    cols: own(p).length,
+    kills: p.stats.kills,
+    bn: Object.values(sx(p).bld).reduce((a, b) => a + b, 0),
+    score: G.emp.map(e => (e.alive ? score(e) : null)),
+  };
+  G.stat.push(rec);
+  if (G.stat.length > 200) G.stat.shift();
+  const old = G.stat[G.stat.length - 26];
+  if (old && p.alive && (p.cd.crash || 0) <= G.tick && old.pow > 15 && rec.pow < old.pow * 0.6) {
+    p.cd.crash = G.tick + 80;
+    log(
+      'war',
+      'Alerte : la puissance militaire de la Ligue a chuté de ' +
+        Math.round((1 - rec.pow / old.pow) * 100) +
+        ' % en 50 cycles.',
+      [0],
+    );
+  }
+}
+function runEmpire(e) {
+  economy(e);
+  production(e);
+  vision(e);
+  const gs = units(e, 'gar');
+  gs.forEach((u, i) => aiGar(u, e, i, gs.length));
+  const AI = { exp: aiExp, ext: aiExt, ass: aiAss, bld: aiBld };
+  for (const u of units(e)) {
+    u.age++;
+    if (AI[u.t]) AI[u.t](u, e);
+  }
+  groupAssault(e);
+}
+function regenSites() {
+  if (G.tick % 5 !== 0) return;
+  for (const s of G.sys)
+    for (const st of s.sites) {
+      const d = SITES[st.t];
+      if (d.r && st.amt < st.max) st.amt = Math.min(st.max, st.amt + d.regen * 5 * (1.6 - st.amt / st.max));
+    }
+}
+function expireDecisions() {
+  for (const d of [...G.dec]) {
+    d.ttl--;
+    if (d.ttl <= 0) decide(d.id, d.def, true);
+  }
+}
+function clampStocks() {
+  for (const e of majors())
+    for (const k of RES) {
+      const c = stockCap(e, k);
+      if (e.res[k] > c) {
+        flow(e, k, 'plafond', c - e.res[k]);
+        e.res[k] = c;
+      }
+    }
+}
+function victoryOf(e) {
+  if (own(e).length >= Math.ceil(G.sys.length * 0.6)) return 'Domination';
+  if (TECH.every(t => e.tech[t.k] >= TMAX)) return 'Ascension';
+  if (e.gate.ph >= GATE.length) return 'Porte stellaire';
+  return null;
+}
+function checkEnd() {
+  if (!G.emp[0].alive) {
+    const w = majors().sort((a, b) => score(b) - score(a))[0];
+    G.winner = { e: w ? w.id : 1, k: 'Anéantissement', t: G.tick };
+    log('evt', "Défaite : la Ligue d'Orion est anéantie.", [0]);
+    return;
+  }
+  for (const e of majors()) {
+    const k = victoryOf(e);
+    if (!k) continue;
+    G.winner = { e: e.id, k, t: G.tick };
+    log('evt', 'Victoire par ' + k.toLowerCase() + ' : ' + e.n + '.', [e.id]);
+    return;
+  }
+}
+function tick() {
+  if (G.winner) return;
+  G.tick++;
+  for (const e of alive()) if (e.p !== 'pirate') runEmpire(e);
+  for (const e of alive()) surplus(e);
+  objectives();
+  situations();
+  regenSites();
+  pirates();
+  move();
+  combat();
+  diplomacy();
+  expireDecisions();
+  if (G.tick % 2 === 0) stats();
+  clampStocks();
+  checkEnd();
+}
+/*SIM-END*/
