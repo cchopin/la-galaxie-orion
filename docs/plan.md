@@ -117,3 +117,22 @@ Points à vérifier avant de s'y fier :
 - Dépendance : le jeu ne tournerait que sur une barre flashée avec VeryBUSY. À décider : viser ce firmware seul, ou garder aussi un rendu par éléments pour le firmware officiel.
 
 Ordre conseillé pour le portage, quand il sera lancé : mesurer d'abord la mémoire d'une partie dans JerryScript sur ordinateur, réduire l'état en conséquence, puis porter le rendu par `drawPixels` et les commandes, et enfin la sauvegarde.
+
+### État d'avancement du portage
+
+Au 28 novembre 2026. Cible retenue : le firmware VeryBUSY seul, pas de rendu par éléments pour le firmware officiel.
+
+Fait :
+
+- Image de la barre au format de `drawPixels` (`framePixels`), dans un tableau alloué une seule fois.
+- La barre n'écrit plus dans l'état de jeu et n'utilise plus son aléa : elle peut être remplacée par un autre afficheur sans toucher à la simulation.
+- État de jeu réduit de 192 à 87 Kio en JSON avec les limites de l'appareil (`setLimits`), sans changer l'issue d'une partie. Détail dans `docs/mesures.md`.
+- `sim.js` est un module ES qui s'importe sans la page.
+
+À faire, dans l'ordre :
+
+1. Mesurer dans JerryScript sur ordinateur : le programme se charge-t-il, que pèsent le code compilé et une partie de 1 500 cycles, combien de temps prend un cycle. Demande `cmake` pour construire le moteur, ou la console JavaScript d'une barre sous VeryBUSY.
+2. Selon le résultat : transpiler vers ES5 si le moteur refuse une partie du langage, remplacer `normalize` par une table d'accents, et alléger l'état restant (renseignement, observations embarquées) si le tas ne suffit pas.
+3. Écrire l'application : `scripts/main.js` qui importe la simulation et les vues, branche `busy.input.onButton` sur les quatre commandes, appelle `drawPixels` à chaque image et un cycle toutes les 10 secondes ; manifeste avec `heap_size_kib`.
+4. Sauvegarde : vérifier que `localStorage` existe sous VeryBUSY ; écrire rarement, l'état entier étant réécrit à chaque fois.
+5. Écran arrière et voyants : cycle, classement, décision en attente, alerte.

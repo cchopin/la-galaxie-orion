@@ -18,12 +18,13 @@ Jeu 4X spatial automatique pour la BUSY Bar, avec un tableau de bord web de conf
 ```
 npm install          # eslint, prettier, playwright
 npm run build        # assemble index.html
-npm test             # 137 tests, environ 35 s
+npm test             # 147 tests, environ 40 s
 npm run lint         # 0 avertissement attendu
 npm run format
 npm run batterie     # 48 parties simulées, environ 15 s
 npm run parcours     # parcours de l'interface dans un navigateur, environ 45 s
 npm run rendu        # compare le rendu à sa référence
+npm run etat         # poids de l'état de jeu par partie (ajouter -- --appareil pour les limites de la barre)
 node tests/golden.js --ecrire   # régénère golden.json après un changement de règle
 node tests/rendu.js --ecrire    # régénère la référence de rendu après un changement d'affichage
 node tests/batterie.js --niveau 3 --graines 24   # autre niveau de campagne, davantage de graines
@@ -49,6 +50,7 @@ Avant chaque commit : `npm run format`, `npm run lint`, `npm test` et `npm run b
 | `tests/regles.test.js` | Objectifs, extraction et régénération des gisements, améliorations, exploration et rapports, pirates, sièges, campagne, victoires |
 | `tests/interface.test.js` | Interface chargée dans Node avec un faux document : tampon 72x16 de chaque vue, décisions, alertes, tutoriel, pages sans « undefined » ni « NaN », rattrapage après absence, référence de rendu |
 | `tests/module.test.js` | `sim.js` importé comme module ES rejoue les états de référence |
+| `tests/etat.test.js` | Historique en colonnes, limites de mémoire réglables, reprise d'une sauvegarde antérieure, poids de l'état |
 | `tests/batterie.js` | 12 graines x 4 profils de joueur : issue des parties, décisions, inactivité, blocages, taille de la sauvegarde, temps par cycle, invariants |
 | `tests/parcours.js` | Navigateur réel : tutoriel, tous les boutons, commandes de la barre, décisions, rechargement, absence, écrans de fin, quatre largeurs |
 
@@ -65,4 +67,4 @@ Les autres fichiers restent des scripts concaténés, pour deux raisons :
 
 ## Portage sur la BUSY Bar
 
-À préparer, pas encore commencé. Les contraintes vérifiées dans la documentation officielle et leurs conséquences sont dans `docs/plan.md`, ainsi que la voie ouverte par le firmware alternatif VeryBUSY, dont l'API JavaScript affiche une image complète de 72x16 pixels : `framePixels()` dans `bar.js` livre déjà l'image de la barre à ce format. Points d'attention suivis par la batterie : taille de l'état (environ 183 Kio en JSON aujourd'hui, pour un tas de 128 à 512 Kio) et temps par cycle.
+À préparer, pas encore commencé. Les contraintes vérifiées dans la documentation officielle et leurs conséquences sont dans `docs/plan.md`, ainsi que la voie ouverte par le firmware alternatif VeryBUSY, dont l'API JavaScript affiche une image complète de 72x16 pixels : `framePixels()` dans `bar.js` livre déjà l'image de la barre à ce format. La cible est le firmware VeryBUSY. L'état de jeu pèse 127 Kio en JSON sur la page et 87 Kio avec les limites prévues pour la barre (`setLimits`), pour un tas de 128 à 512 Kio qui doit aussi contenir le programme. Prochaine étape : une mesure dans le moteur JerryScript.

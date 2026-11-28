@@ -424,3 +424,37 @@ Ce qui reste en deçà des cibles ou mérite une suite :
 - Le Chœur Lumen ne gagne presque jamais (1 partie sur 48) : sa personnalité défensive n'a pas de voie de victoire propre.
 - Le profil qui répond aux décisions ne fait pas nettement mieux que le profil par défaut au niveau 0 ; l'écart apparaît au niveau 3 (71 % contre 54 %). Les choix par défaut sont souvent déjà les bons.
 - La taille de la sauvegarde n'a pas baissé. C'est le premier chantier du portage, voir `docs/plan.md`.
+
+## Réduction de l'état de jeu
+
+Relevé du 28 novembre 2026, en vue du portage sur la barre avec le firmware VeryBUSY (tas JavaScript de 128 à 512 Kio). Outil : `npm run etat`, qui donne pour chaque partie de l'état sa taille dans la sauvegarde JSON et une estimation du tas (16 octets par objet ou tableau, 8 par case, 8 par nombre non entier, la longueur de chaque chaîne). L'estimation sert à comparer deux versions ; ce n'est pas une mesure sur l'appareil.
+
+Graine 1000, cycle 1 500 :
+
+| Étape | Sauvegarde JSON | Tas estimé |
+|---|---|---|
+| Départ | 191,7 Kio | 244,3 Kio |
+| Historique des statistiques en colonnes d'entiers | 132,1 Kio | 206,7 Kio |
+| Flux et remplissage des convois tenus pour la Ligue seule | 127,0 Kio | 202,8 Kio |
+| Même état avec les limites de l'appareil | 86,6 Kio | 128,6 Kio |
+
+Limites de l'appareil, posées par `setLimits` : 30 relevés d'historique au lieu de 200, 30 lignes de journal au lieu de 300, 10 lignes de journal des ordres au lieu de 80, 20 jalons au lieu de 60. La page garde ses valeurs, son affichage ne change pas. Aucune de ces étapes ne modifie l'issue d'une partie : les 48 parties de la batterie et `golden.json` sont restés identiques à chaque commit.
+
+Ce qui reste, avec les limites de l'appareil :
+
+| Partie de l'état | JSON | Tas estimé | Part |
+|---|---|---|---|
+| Unités (110 au cycle 1 500, dont 52 à la Ligue) | 32,3 Kio | 46,4 Kio | 36 % |
+| Renseignement des quatre empires (38 systèmes chacun) | 23,5 Kio | 36,9 Kio | 29 % |
+| Systèmes | 10,7 Kio | 13,5 Kio | 11 % |
+| Reste des empires | 8,9 Kio | 10,7 Kio | 8 % |
+| Historique, journal, statistiques, voies, jalons | 11 Kio environ | 21 Kio environ | 16 % |
+
+L'état est déjà à 86 Kio au cycle 500 : il ne grossit presque plus ensuite, ce qui écarte le risque d'une fuite au fil d'une longue partie.
+
+Ce qui reste est de l'état de jeu réel. Le réduire encore demande de changer des structures (renseignement en tableaux plats, observations embarquées par les unités, qui pèsent 12 Kio à elles seules) ou une règle (un seul renseignement partagé par les rivaux). Ces pistes ne valent d'être suivies qu'après une mesure dans le vrai moteur, pour deux raisons :
+
+- Le tas de l'appareil contient aussi le programme. `sim.js` pèse 129 Kio de source, `bar_base.js` et `bar.js` 39 Kio ; une fois compilés par JerryScript, ils peuvent occuper autant que l'état, voire plus.
+- Le moteur doit accepter le langage utilisé : 360 fonctions fléchées, la décomposition, `Object.fromEntries`, l'opérateur de puissance, `Set`, et `String.prototype.normalize`, appelé pour retirer les accents des textes de la barre et que les moteurs embarqués n'offrent pas toujours.
+
+Cette mesure n'a pas été faite : construire JerryScript demande `cmake`, absent de cette machine, et rien n'a été installé sans accord.
