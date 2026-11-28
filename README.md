@@ -8,7 +8,9 @@ Pour l'instant tout tourne dans une page web, où la barre est simulée pixel po
 
 ## Jouer
 
-Ouvrir `index.html` dans un navigateur. C'est un fichier unique, sans installation ni connexion réseau ; la partie est enregistrée dans le navigateur et continue pendant les absences.
+En ligne : **https://cchopin.github.io/la-galaxie-orion/**
+
+Ou ouvrir `index.html` dans un navigateur après avoir récupéré le dépôt. C'est un fichier unique, sans installation ni connexion réseau ; la partie est enregistrée dans le navigateur et continue pendant les absences.
 
 - Flèches gauche et droite : la molette. Entrée : le clic. Espace : Start/Pause. Échap : Back.
 - Un tutoriel en 14 étapes s'ouvre à la première visite.

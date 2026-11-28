@@ -1,6 +1,6 @@
 # Mesures de référence
 
-Relevé du 28 novembre 2026, sur les sources importées sans modification (commit `faf18f7`), avant tout refactoring et tout changement de règle. Ces chiffres servent de point de comparaison pour les étapes 2 et 3.
+Relevé du 28 novembre 2026, sur les sources importées sans modification (commit « Import des sources d'Orion, centre d'opérations »), avant tout refactoring et tout changement de règle. Ces chiffres servent de point de comparaison pour les étapes 2 et 3.
 
 Environnement : Node 26.13.1, Python 3.15.2, Google Chrome piloté par Playwright 1.65, macOS sur 12 cœurs.
 
