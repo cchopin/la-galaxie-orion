@@ -7,7 +7,7 @@
   "pgDoct": "9c533f05",
   "pgStat": "c318b61e",
   "pgDip": "832e3256",
-  "pgAide": "7339a215",
+  "pgAide": "a74cfa36",
   "pgLog": "c2100510",
   "vMap": "e81651e5",
   "vSys": "57fea631",
@@ -44,7 +44,7 @@
   "pgDoct": "87bd2a9b",
   "pgStat": "cc790551",
   "pgDip": "2540fce5",
-  "pgAide": "7339a215",
+  "pgAide": "a74cfa36",
   "pgLog": "42ec8825",
   "vMap": "9ecfb721",
   "vSys": "7209b742",
@@ -81,7 +81,7 @@
   "pgDoct": "8e3b7f87",
   "pgStat": "1c411478",
   "pgDip": "6e27a426",
-  "pgAide": "7339a215",
+  "pgAide": "a74cfa36",
   "pgLog": "af35a8f6",
   "vMap": "ceb3adfd",
   "vSys": "fe90c604",
@@ -140,6 +140,6 @@
   "barreVictoire": "23f762c1",
   "finDefaite": "48e1927b",
   "barreDefaite": "4b2d1247",
-  "absence": "8b3f9964"
+  "absence": "cc671072"
  }
 }

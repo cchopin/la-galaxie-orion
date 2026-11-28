@@ -308,7 +308,9 @@ async function decisionsBarre(page) {
 
 async function barreLaterale(page) {
   etape = 'barre latérale';
-  for (const v of ['5', '20', '1', '0', '1']) await page.locator('#speed [data-sp="' + v + '"]').click();
+  for (const v of ['5', '20', '0.2', '0', '1']) await page.locator('#speed [data-sp="' + v + '"]').click();
+  if ((await page.evaluate(() => localStorage.getItem('orionVit'))) !== '1')
+    signaler('vitesse', 'la vitesse choisie n’est pas conservée');
   const visible = await page.locator('#legend').isVisible();
   await page.locator('#legBtn').click();
   if ((await page.locator('#legend').isVisible()) === visible)
@@ -334,6 +336,7 @@ async function rechargements(page) {
     signaler('rechargement', 'le tutoriel se rouvre après rechargement');
   await verifier(page, 'après rechargement');
   etape = 'rapport d’absence';
+  await page.locator('#speed [data-sp="1"]').click();
   const G = await etat(page);
   G.saved = Date.now() - 10 * 60 * 1000;
   await ecrireEtat(page, G);

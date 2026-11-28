@@ -211,7 +211,7 @@ test('tutoriel : quatorze étapes, chacune allume la barre et produit un texte l
     assert.equal((h.match(/<button/g) || []).length, 3, 'trois boutons à chaque étape');
   }
   S.ev('tutClose()');
-  assert.equal(S.ev('speed'), 1);
+  assert.equal(S.ev('speed'), 0.2, 'la vitesse d’avant la visite est rétablie');
 });
 
 test('tutoriel : la légende masquée pendant la visite revient à la fermeture', () => {
@@ -267,9 +267,35 @@ test('absence : moins de 90 secondes ne rejoue rien', () => {
   assert.equal(S.ev('AWAY'), null);
 });
 
-test('absence : un cycle toutes les 2 secondes, avec un rapport chiffré', () => {
+test('vitesse : « bureau » par défaut, choix conservé d’une visite à l’autre', () => {
+  const S = partie(11, 0);
+  assert.equal(S.ev('speed'), 0.2);
+  assert.equal(S.ev('SPEEDS.map(s => s[1]).join()'), 'Pause,Bureau,×1,×5,×20');
+  S.ev('speed = 5; saveSpeed()');
+  assert.equal(S.ev('loadSpeed()'), 5);
+  S.ev("localStorage.setItem('orionVit', '3')");
+  assert.equal(S.ev('loadSpeed()'), 0.2, 'une valeur inconnue ramène à la vitesse bureau');
+});
+
+test('absence : à la vitesse bureau, un cycle toutes les 10 secondes', () => {
   const S = partie(11, 40);
   S.ev('G.saved = Date.now() - 600e3; catchUp()');
+  assert.equal(S.G.tick, 100);
+  assert.equal(S.ev('AWAY.n'), 60);
+});
+
+test('absence : en pause, rien n’est rejoué ; les vitesses accélérées comptent pour ×1', () => {
+  const S = partie(11, 40);
+  S.ev('speed = 0; G.saved = Date.now() - 600e3; catchUp()');
+  assert.equal(S.G.tick, 40);
+  assert.equal(S.ev('AWAY'), null);
+  S.ev('speed = 20; catchUp()');
+  assert.equal(S.G.tick, 340);
+});
+
+test('absence : un cycle toutes les 2 secondes à ×1, avec un rapport chiffré', () => {
+  const S = partie(11, 40);
+  S.ev('speed = 1; G.saved = Date.now() - 600e3; catchUp()');
   assert.equal(S.G.tick, 340);
   const A = S.ev('AWAY');
   assert.equal(A.n, 300);
@@ -278,16 +304,19 @@ test('absence : un cycle toutes les 2 secondes, avec un rapport chiffré', () =>
   lisible(S.ev('awayHTML()'), 'rapport d’absence');
 });
 
-test('absence : rattrapage plafonné à 1 800 cycles', () => {
+test('absence : rattrapage plafonné à une heure de jeu', () => {
   const S = partie(11, 0);
-  S.ev('G.saved = Date.now() - 6 * 3600e3; catchUp()');
+  S.ev('speed = 1; G.saved = Date.now() - 6 * 3600e3; catchUp()');
   assert.ok(S.G.tick === 1800 || S.G.winner, 'cycle ' + S.G.tick);
   assert.equal(S.ev('AWAY.cap'), true);
+  const B = partie(11, 0);
+  B.ev('G.saved = Date.now() - 6 * 3600e3; catchUp()');
+  assert.equal(B.G.tick, 360, 'une heure à la vitesse bureau');
 });
 
 test('absence : une partie terminée n’est pas rejouée', () => {
   const S = partie(11, 10);
-  S.ev(`G.winner = { e: 0, k: 'Domination', t: 10 }; G.saved = Date.now() - 600e3; catchUp()`);
+  S.ev(`speed = 1; G.winner = { e: 0, k: 'Domination', t: 10 }; G.saved = Date.now() - 600e3; catchUp()`);
   assert.equal(S.G.tick, 10);
 });
 

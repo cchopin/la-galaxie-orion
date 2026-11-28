@@ -130,7 +130,7 @@ function tutOpen() {
 function tutClose() {
   tutOn = false;
   $('tut').hidden = true;
-  speed = tutSpeed || 1;
+  speed = tutSpeed || VITESSE_BUREAU;
   paintSpeed();
   if (tutLegend && !legOpen) $('legBtn').onclick();
   try {

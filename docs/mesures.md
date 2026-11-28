@@ -193,3 +193,20 @@ Deux défauts trouvés par le parcours pendant cette étape :
 
 - Le libellé de hauteur variable ci-dessus, présent dans les sources d'origine.
 - Une régression introduite puis corrigée dans la même étape : l'écran de fin se figeait quand une partie terminée était rechargée, à cause d'un pas de temps négatif à la première image. Le pas de temps est désormais borné à zéro et un test couvre le cas.
+
+## Étape 3 : suivi des améliorations de jeu
+
+Chaque point reprend les mesures de la batterie après son changement. La référence est la section « Batterie de simulation » en tête de ce document.
+
+### Point 5 : vitesse « bureau »
+
+Aucune règle de simulation ne change : `golden.json` et la batterie sont identiques.
+
+| Vitesse | Secondes par cycle | Durée médiane d'une partie (1 636 cycles) | Partie la plus courte et la plus longue |
+|---|---|---|---|
+| Bureau, par défaut | 10 | 4 h 33 | 2 h 15 à 7 h 24 |
+| x1 | 2 | 55 min | 27 à 89 min |
+| x5 | 0,4 | 11 min | 5 à 18 min |
+| x20 | 0,1 | 3 min | 1 à 4 min |
+
+Le rattrapage après absence rejoue au rythme choisi, x1 au plus, dans la limite d'une heure : 360 cycles au plus à la vitesse bureau, 1 800 à x1 comme avant, rien en pause. Une nuit d'absence ne termine donc plus une partie à elle seule.

@@ -3086,15 +3086,31 @@ function nextGalaxy() {
   dirty = true;
   render();
 }
-/* rythme de la vitesse x1 et plafond du rattrapage après une absence */
+/* rythme de la vitesse x1, vitesse « bureau » (un cycle toutes les 10 secondes) et durée maximale rejouée après une absence */
 const SECONDES_PAR_CYCLE = 2,
-  RATTRAPAGE_MAX = 1800;
+  VITESSE_BUREAU = 0.2,
+  RATTRAPAGE_MAX_S = 3600;
+/* vitesse choisie, conservée d'une visite à l'autre ; « bureau » à la première */
+function loadSpeed() {
+  try {
+    const v = parseFloat(localStorage.getItem('orionVit'));
+    if ([0, VITESSE_BUREAU, 1, 5, 20].includes(v)) return v;
+  } catch (e) {}
+  return VITESSE_BUREAU;
+}
+function saveSpeed() {
+  try {
+    localStorage.setItem('orionVit', String(speed));
+  } catch (e) {}
+}
 let AWAY = null;
 function catchUp() {
   if (!G.saved || G.winner) return;
   const sec = (Date.now() - G.saved) / 1000;
-  if (sec < 90) return;
-  const n = Math.min(RATTRAPAGE_MAX, Math.floor(sec / SECONDES_PAR_CYCLE));
+  /* rejoué au rythme choisi, sans dépasser x1 : les vitesses accélérées ne valent que page ouverte ; rien en pause */
+  const pace = Math.min(speed, 1);
+  if (sec < 90 || !pace) return;
+  const n = Math.floor((Math.min(sec, RATTRAPAGE_MAX_S) * pace) / SECONDES_PAR_CYCLE);
   const p = G.emp[0],
     X = sx(p),
     tot = () => RES.reduce((a, k) => a + p.stats.deliv[k], 0),
@@ -3113,7 +3129,7 @@ function catchUp() {
   AWAY = {
     sec,
     n: G.tick - b.t,
-    cap: sec / SECONDES_PAR_CYCLE > RATTRAPAGE_MAX,
+    cap: sec > RATTRAPAGE_MAX_S,
     d: tot() - b.d,
     c: own(p).length - b.c,
     w: X.won - b.w,
@@ -3145,7 +3161,7 @@ function awayHTML() {
     '<section class="card away"><header class="ch"><h3>Rapport d\'absence</h3><span class="mut sm">' +
     durTxt(A.sec) +
     ' hors ligne' +
-    (A.cap ? ', simulation limitée à 1 800 cycles' : '') +
+    (A.cap ? ', simulation limitée à une heure de jeu' : '') +
     '</span></header><div class="hb3">' +
     it.map(x => '<div><b>' + x[0] + '</b><span>' + x[1] + '</span></div>').join('') +
     '</div><button class="fixb" data-away="1">Compris</button></section>'
@@ -3195,7 +3211,7 @@ function endHTML() {
 }
 G = load() || newGame(Math.floor(Math.random() * 1e9));
 let page = 'synth',
-  speed = 1,
+  speed = loadSpeed(),
   acc = 0,
   dirty = true,
   logF = 'tout',
@@ -3204,10 +3220,11 @@ let page = 'synth',
   siteF = 'tous',
   intF = 'tous';
 const SPEEDS = [
-  [0, 'Pause'],
-  [1, '×1'],
-  [5, '×5'],
-  [20, '×20'],
+  [0, 'Pause', 'La partie est figée'],
+  [VITESSE_BUREAU, 'Bureau', 'Un cycle toutes les 10 secondes : une partie dure une demi-journée'],
+  [1, '×1', 'Un cycle toutes les 2 secondes'],
+  [5, '×5', 'Cinq fois plus vite'],
+  [20, '×20', 'Vingt fois plus vite'],
 ];
 const PAGES = [
   ['synth', 'Synthèse', 'M3 3h6v6H3zM11 3h6v4h-6zM11 9h6v8h-6zM3 11h6v6H3z'],
@@ -3247,11 +3264,14 @@ $('nav').onclick = e => {
     window.scrollTo && window.scrollTo({ top: 0 });
   }
 };
-$('speed').innerHTML = SPEEDS.map(([v, l]) => '<button data-sp="' + v + '">' + l + '</button>').join('');
+$('speed').innerHTML = SPEEDS.map(
+  ([v, l, tip]) => '<button data-sp="' + v + '" title="' + tip + '">' + l + '</button>',
+).join('');
 $('speed').onclick = e => {
   const b = e.target.closest('[data-sp]');
   if (b) {
     speed = +b.dataset.sp;
+    saveSpeed();
     paintSpeed();
   }
 };
@@ -5412,7 +5432,11 @@ const AIDE = [
       ],
       [
         "Rapport d'absence",
-        "Quand la page est rouverte, le temps écoulé est rejoué au rythme ×1, dans la limite de 1 800 cycles, et un résumé indique ce qui s'est passé. Les décisions en attente ont reçu leur choix par défaut.",
+        "Quand la page est rouverte, le temps écoulé est rejoué au rythme choisi (×1 au plus), dans la limite d'une heure, et un résumé indique ce qui s'est passé. Les décisions en attente ont reçu leur choix par défaut. En pause, rien n'est rejoué.",
+      ],
+      [
+        'Vitesse',
+        "Réglée dans la barre latérale et conservée d'une visite à l'autre. « Bureau » avance d'un cycle toutes les 10 secondes : une partie dure une demi-journée et se suit du coin de l'œil. ×1 joue un cycle toutes les 2 secondes ; ×5 et ×20 servent à passer un moment calme.",
       ],
       [
         'Objectif',
@@ -7449,7 +7473,7 @@ function tutOpen() {
 function tutClose() {
   tutOn = false;
   $('tut').hidden = true;
-  speed = tutSpeed || 1;
+  speed = tutSpeed || VITESSE_BUREAU;
   paintSpeed();
   if (tutLegend && !legOpen) $('legBtn').onclick();
   try {
