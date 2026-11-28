@@ -2986,6 +2986,12 @@ function tick() {
   clampStocks();
   checkEnd();
 }
+/* accès à l'état pour un hôte qui importe sim.js comme module ES (tests, portage sur la barre) */
+const getGame = () => G;
+function setGame(game) {
+  G = game;
+  return G;
+}
 /*SIM-END*/
 
 /* ---------- tableau de bord ---------- */

@@ -12,4 +12,6 @@ module.exports = [
       eqeqeq: ['warn', 'smart'],
     },
   },
+  /* sim.js se termine par un bloc d'export : il est analysé comme un module ES */
+  { files: ['sim.js'], languageOptions: { ecmaVersion: 2022, sourceType: 'module' } },
 ];

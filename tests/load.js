@@ -4,7 +4,11 @@ const path = require('path');
 const vm = require('vm');
 
 const RACINE = path.join(__dirname, '..');
-const lire = f => fs.readFileSync(path.join(RACINE, f), 'utf8');
+/* sim.js est aussi un module ES : son bloc d'export est retiré pour le charger comme un script */
+const lire = f =>
+  fs
+    .readFileSync(path.join(RACINE, f), 'utf8')
+    .replace(/\/\*EXPORTS-START[\s\S]*?\/\*EXPORTS-END\*\/\n?/, '');
 
 const EXPORTS =
   'newGame,tick,own,units,majors,UT,TYPES,RES,BLD,TECH,GATE,OBJ,DEC,SITES,maxUnits,stockCap,extCap,upCost,buyUp,' +

@@ -2823,4 +2823,56 @@ function tick() {
   clampStocks();
   checkEnd();
 }
+/* accès à l'état pour un hôte qui importe sim.js comme module ES (tests, portage sur la barre) */
+const getGame = () => G;
+function setGame(game) {
+  G = game;
+  return G;
+}
 /*SIM-END*/
+/*EXPORTS-START : bloc retiré par build.py et par tests/load.js, qui chargent sim.js comme un script classique */
+export {
+  newGame,
+  tick,
+  getGame,
+  setGame,
+  addDec,
+  decide,
+  buyUp,
+  RES,
+  RL,
+  RC,
+  PERSO,
+  SITES,
+  UT,
+  TYPES,
+  BLD,
+  TECH,
+  TMAX,
+  UPMAX,
+  GATE,
+  OBJ,
+  DEC,
+  own,
+  units,
+  majors,
+  maxUnits,
+  stockCap,
+  extCap,
+  upCost,
+  gateNeed,
+  keepOf,
+  score,
+  combatPow,
+  hostile,
+  ally,
+  network,
+  known,
+  age,
+  relOf,
+  threatAt,
+  objActive,
+  victoryOf,
+  sx,
+};
+/*EXPORTS-END*/
