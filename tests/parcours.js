@@ -381,8 +381,13 @@ async function finDePartie(page, modif, nom, fermer) {
     path.join(SORTIE, 'fin-' + nom + '.png'),
     await page.locator('#bar').screenshot(),
   );
-  if (fermer === 'barre') await page.locator('#bOK').click();
-  else await page.locator('[data-next]').click();
+  if (fermer === 'barre') {
+    /* une alerte encore en file peut passer devant l'écran de fin : le clic la ferme, le suivant lance la galaxie */
+    for (let i = 0; i < 8 && (await page.locator('.card.end').count()); i++) {
+      await page.locator('#bOK').click();
+      await pause(250);
+    }
+  } else await page.locator('[data-next]').click();
   await pause(300);
   const t = (await etat(page)).tick;
   if (t !== 0 || (await page.locator('.card.end').count()))
