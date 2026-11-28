@@ -173,7 +173,9 @@ const EFFECTIF_BASE = 8,
   STOCK_BASE = 350,
   STOCK_PAR_COLONIE = 90,
   STOCK_CREDITS_BASE = 300,
-  STOCK_CREDITS_PAR_COLONIE = 60;
+  STOCK_CREDITS_PAR_COLONIE = 60,
+  HERITAGE = { metal: 40, energie: 25, credits: 20 }, // ressources de départ par victoire de campagne
+  HERITAGE_MAX = 8; // victoires comptées au plus
 /* production d'unités */
 const COLONIES_POUR_CHANTIER_BONUS = 6, // au-delà, un chantier actif de plus
   METAL_PAR_CYCLE_DE_CHANTIER = 8, // délai de construction = coût en métal / 8
@@ -187,6 +189,9 @@ const EXTRACTION_CADENCE = 5,
   GISEMENT_RICHE = 750, // réserve à partir de laquelle une découverte est signalée
   DELAI_GISEMENT = 80, // cycles entre deux décisions de gisement, et durée de la priorité
   EPAVE_GAIN_RIVAL = 50, // crédits qu'un rival tire d'une épave
+  SOUTE_PAR_NIVEAU = 10, // par niveau de recherche Extraction et par amélioration
+  REGEN_PERIODE = 5, // cycles entre deux régénérations des gisements
+  REGEN_RESERVE_BASSE = 1.6, // régénération = taux x (1,6 - part de réserve restante)
   MINE_CADENCE = 1.5, // station minière, par gisement et par cycle
   MINE_PART_FIXE = 0.35,
   MINE_PART_RESERVE = 0.65,
@@ -207,7 +212,23 @@ const REVENU_COLONIE = { credits: [0.2, 0.1], metal: [0.25, 0.05], energie: [0.4
   FENETRE_FLUX = 20; // cycles de la moyenne des flux affichée
 /* recherche */
 const RECHERCHE_BASE = 0.8, // cristaux consommés par cycle
-  RECHERCHE_PAR_COLONIE = 0.25;
+  RECHERCHE_PAR_COLONIE = 0.25,
+  COUT_RECHERCHE = 30, // coût d'un niveau = 30 x (niveau + 1) puissance 1,8
+  COUT_RECHERCHE_EXPOSANT = 1.8;
+/* améliorations, porte stellaire et victoire */
+const COUT_AMELIORATION = { metal: 140, energie: 70, credits: 50 }, // multiplié par le niveau visé
+  RESERVE_AVANT_AMELIORATION = 0.3, // part du plafond gardée lors d'un achat automatique
+  PERIODE_AMELIORATIONS = 6, // cycles entre deux tentatives d'achat automatique
+  PORTE_PHASES = 5,
+  PORTE_PHASE_1 = { metal: 900, energie: 650, cristaux: 260, credits: 420 },
+  PORTE_CROISSANCE = 1.5, // coût multiplié à chaque phase
+  PORTE_PART_EXCEDENT = 0.08, // part de l'excédent versée à la porte par cycle
+  PORTE_RIVAUX_DEPART = 1.3, // surcoût des rivaux au niveau 0 de campagne
+  PORTE_RIVAUX_PAR_NIVEAU = 0.06,
+  PORTE_RIVAUX_MIN = 0.85,
+  RESERVE_PAR_DEFAUT = 0.65, // réserve protégée, en part du plafond de stock
+  RESERVE_MODE_PORTE = 0.35,
+  PART_DOMINATION = 0.6; // part des systèmes à posséder
 /* pirates */
 const PIRATE_PERIODE_DEBUT = 34, // cycles entre deux pillards par repaire
   PIRATE_PERIODE_MIN = 18,
@@ -219,7 +240,29 @@ const PIRATE_PERIODE_DEBUT = 34, // cycles entre deux pillards par repaire
   PIRATE_RAYON = 4, // sauts autour du repaire
   REPAIRE_REAPPARITION = 80;
 /* unités et combat */
-const SEUIL_RETOUR_AU_COMBAT = 0.9; // part des points de vie à retrouver avant de quitter le repli
+const SEUIL_RETOUR_AU_COMBAT = 0.9, // part des points de vie à retrouver avant de quitter le repli
+  BONUS_TECH_COMBAT = 0.15, // par niveau d'Armement (dégâts) ou de Blindage (résistance)
+  BONUS_AMELIORATION = 0.15, // résistance et dégâts par niveau d'amélioration
+  VITESSE_BASE = 0.4,
+  VITESSE_PAR_PROPULSION = 0.1,
+  VITESSE_PAR_AMELIORATION = 0.05,
+  MALUS_SOUTE_PLEINE = 0.45, // vitesse perdue par un extracteur plein
+  BONUS_CARTOGRAPHE = 1.2,
+  DEGATS_MIN = 0.3, // dégâts d'un tir = attaque x 0,6 - blindage x 0,4, jamais moins de 0,3
+  PART_ATTAQUE = 0.6,
+  PART_BLINDAGE = 0.4,
+  TIR_COLONIE = 0.3, // part de la défense répartie en dégâts sur les assaillants
+  TIR_COLONIE_MIN = 0.2,
+  SIEGE_INTEGRITE = 2, // intégrité perdue par assaillant et par cycle
+  SIEGE_DEFENSE = 0.035, // défense perdue par point d'attaque et par cycle
+  PILLAGE_PAR_CYCLE = 4, // crédits pris par des pirates à une colonie sans défenseur
+  CAPTURE_POPULATION = 0.6, // part de la population conservée
+  CAPTURE_POPULATION_MIN = 0.5,
+  CAPTURE_DEFENSE = 2,
+  CAPTURE_INTEGRITE = 50,
+  REPAIRE_PV = 40,
+  REPAIRE_USURE = 0.3, // points retirés par point d'attaque et par cycle
+  REPAIRE_PRIME = 150;
 /* construction et colonies */
 const HABITABILITE_MIN = 0.25, // habitabilité minimale d'un site de colonie
   HABITABILITE_PAR_NIVEAU = 0.03, // tolérance gagnée par niveau de recherche Extraction
@@ -238,7 +281,38 @@ const BONUS_DIPLOMATE = 15,
   DERIVE_MARCHAND = 0.08, // bonus d'un traité avec la Guilde
   REVENU_TRAITE = 0.5, // crédits par cycle et par signataire
   RUPTURE_TRAITE = -30, // relation sous laquelle un traité est rompu
-  PAIX_FORCEE_ENTRE_RIVAUX = 160; // cycles de guerre entre deux rivaux avant une paix d'office
+  PAIX_FORCEE_ENTRE_RIVAUX = 160, // cycles de guerre entre deux rivaux avant une paix d'office
+  GUERRE_COUT = 40, // crédits pour déclarer une guerre
+  GUERRE_RELATION = 30, // relation perdue à la déclaration
+  GUERRE_RATIO_OPPORTUNISTE = 1.35, // supériorité de puissance exigée
+  GUERRE_RATIO_ECRASANT = 1.6,
+  PAIX_RELATION = 10,
+  PAIX_APRES = 25, // cycles de guerre avant de pouvoir demander la paix
+  TRAITE_COUT = 20,
+  TRAITE_RELATION_MIN = 20, // relation exigée, sauf pour un empire qui signe avec tous
+  TRAITE_DELAI = 40, // cycles entre deux propositions
+  TRAITE_RIVAUX_RELATION = 8, // relation gagnée entre deux rivaux qui signent
+  TRAITE_SIGNE_RELATION = 10, // relation gagnée quand la Ligue signe
+  TRAITE_REFUS_RELATION = 8;
+/* décisions : durée, file d'attente et effets des options */
+const DUREE_DECISION = 30, // cycles avant le choix par défaut
+  DECISIONS_EN_ATTENTE_MAX = 3, // paix et traités passent malgré la limite
+  MARCHAND_VENTE = { quantite: 200, prix: 130 },
+  MARCHAND_ACHAT = { quantite: 150, prix: 110 },
+  SABOTAGE_COUT = 150,
+  SABOTAGE_RELATION = 30,
+  SABOTAGE_REUSSITE = 0.75,
+  AIDE_METAL = 80,
+  AIDE_CREDITS = 40,
+  AIDE_RELATION = 12,
+  AIDE_REFUS_RELATION = 6,
+  ANOMALIE_RECHERCHE = 0.6, // part du niveau en cours gagnée en étudiant
+  ANOMALIE_REUSSITE = 0.65,
+  ANOMALIE_CRISTAUX = 80,
+  ANOMALIE_PILLARDS = 2,
+  EPAVE_REUSSITE = 0.75,
+  EPAVE_GAIN = [60, 140],
+  EPAVE_REPUTATION = 2;
 /* situations soumises au joueur : probabilité par cycle et délai de garde en cycles */
 const PROBA_MARCHAND = 0.006,
   PROBA_AIDE = 0.02,
@@ -556,10 +630,8 @@ function initRelations() {
 function applyLegacy() {
   if (!G.leg) return;
   const p = G.emp[0],
-    k = Math.min(8, G.leg);
-  p.res.metal += 40 * k;
-  p.res.energie += 25 * k;
-  p.res.credits += 20 * k;
+    wins = Math.min(HERITAGE_MAX, G.leg);
+  for (const res in HERITAGE) p.res[res] += HERITAGE[res] * wins;
 }
 function newGame(seed, lvl, leg) {
   const R = mulberry(seed),
@@ -670,7 +742,7 @@ function newLair() {
   }
   if (best) {
     best.repaire = true;
-    best.lairHp = 40;
+    best.lairHp = REPAIRE_PV;
   }
 }
 const upk = (e, t) => (e.up && e.up[t]) || 0;
@@ -705,11 +777,13 @@ function sx(e) {
   return e.sx;
 }
 const gateNeed = (e, r) =>
-  GATE[Math.min(e.gate.ph, GATE.length - 1)][r] * (e.id ? Math.max(0.85, 1.3 - 0.06 * (G.lvl || 0)) : 1);
-const keepOf = e => (e.keep != null ? e.keep : e.surplus === 'porte' ? 0.35 : 0.65);
+  GATE[Math.min(e.gate.ph, GATE.length - 1)][r] *
+  (e.id ? Math.max(PORTE_RIVAUX_MIN, PORTE_RIVAUX_DEPART - PORTE_RIVAUX_PAR_NIVEAU * (G.lvl || 0)) : 1);
+const keepOf = e =>
+  e.keep != null ? e.keep : e.surplus === 'porte' ? RESERVE_MODE_PORTE : RESERVE_PAR_DEFAUT;
 function spawn(e, t, loc) {
   const d = UT[t],
-    hm = d.hp * (1 + 0.15 * (e.tech.blin || 0)) * (1 + 0.15 * upk(e, t)),
+    hm = d.hp * (1 + BONUS_TECH_COMBAT * (e.tech.blin || 0)) * (1 + BONUS_AMELIORATION * upk(e, t)),
     u = {
       id: G.nid++,
       emp: e.id,
@@ -860,10 +934,17 @@ const relOf = (e, id) => {
   return 'neutre';
 };
 const maxUnits = e =>
-  8 + 3 * own(e).length + 4 * Math.floor(e.tech.logi / 2) + (e.id ? Math.min(6, G.lvl || 0) : 0);
-const stockCap = (e, k) => (k === 'credits' ? 300 + 60 * own(e).length : 350 + 90 * own(e).length);
+  EFFECTIF_BASE +
+  EFFECTIF_PAR_COLONIE * own(e).length +
+  EFFECTIF_PAR_PALIER_LOGI * Math.floor(e.tech.logi / 2) +
+  (e.id ? Math.min(EFFECTIF_BONUS_RIVAUX_MAX, G.lvl || 0) : 0);
+const stockCap = (e, k) =>
+  k === 'credits'
+    ? STOCK_CREDITS_BASE + STOCK_CREDITS_PAR_COLONIE * own(e).length
+    : STOCK_BASE + STOCK_PAR_COLONIE * own(e).length;
 const combatPow = e =>
-  units(e).reduce((a, u) => a + ((UT[u.t].atk + UT[u.t].arm) * u.hp) / 10, 0) * (1 + 0.15 * e.tech.arme) +
+  units(e).reduce((a, u) => a + ((UT[u.t].atk + UT[u.t].arm) * u.hp) / 10, 0) *
+    (1 + BONUS_TECH_COMBAT * e.tech.arme) +
   own(e).reduce((a, s) => a + s.def, 0);
 const score = e =>
   Math.round(
@@ -1097,10 +1178,15 @@ function diplomatContact(e, s) {
   const other = G.emp[s.owner];
   other.rel[e.id] = e.rel[other.id] = clamp(e.rel[other.id] + BONUS_DIPLOMATE, -100, 100);
   if (e.id === 0)
-    log('dip', 'Un diplomate établit des relations cordiales avec ' + other.n + ' (relation +15).', [
-      0,
-      other.id,
-    ]);
+    log(
+      'dip',
+      'Un diplomate établit des relations cordiales avec ' +
+        other.n +
+        ' (relation +' +
+        BONUS_DIPLOMATE +
+        ').',
+      [0, other.id],
+    );
 }
 /* le cartographe relève aussi les systèmes voisins encore inconnus */
 function cartographerScan(u, e, inNet) {
@@ -1710,13 +1796,17 @@ function enemiesHereAny(u) {
 }
 
 /* déplacements */
-const extCap = e => UT.ext.cap + 10 * e.tech.extr + 10 * upk(e, 'ext');
+const extCap = e => UT.ext.cap + SOUTE_PAR_NIVEAU * e.tech.extr + SOUTE_PAR_NIVEAU * upk(e, 'ext');
 function speedOf(u) {
   const e = G.emp[u.emp];
-  let s = UT[u.t].spd * (1 + 0.1 * (e.tech.prop || 0)) * (1 + 0.05 * upk(e, u.t)) * 0.4;
-  if (u.t === 'ext') s *= 1 - (0.45 * u.cargo) / extCap(e);
-  if (u.t === 'exp' && u.eq === 'carto') s *= 1.2;
-  return s;
+  let speed =
+    UT[u.t].spd *
+    (1 + VITESSE_PAR_PROPULSION * (e.tech.prop || 0)) *
+    (1 + VITESSE_PAR_AMELIORATION * upk(e, u.t)) *
+    VITESSE_BASE;
+  if (u.t === 'ext') speed *= 1 - (MALUS_SOUTE_PLEINE * u.cargo) / extCap(e);
+  if (u.t === 'exp' && u.eq === 'carto') speed *= BONUS_CARTOGRAPHE;
+  return speed;
 }
 function move() {
   for (const u of G.units) {
@@ -1807,9 +1897,10 @@ function pickTarget(a, targets) {
 function shotDamage(a, b) {
   const ea = G.emp[a.emp],
     eb = G.emp[b.emp];
-  const atk = UT[a.t].atk * (1 + 0.15 * (ea.tech.arme || 0)) * (1 + 0.15 * upk(ea, a.t));
-  const arm = UT[b.t].arm * (1 + 0.15 * (eb.tech.blin || 0));
-  return Math.max(0.3, atk * 0.6 - arm * 0.4);
+  const atk =
+    UT[a.t].atk * (1 + BONUS_TECH_COMBAT * (ea.tech.arme || 0)) * (1 + BONUS_AMELIORATION * upk(ea, a.t));
+  const arm = UT[b.t].arm * (1 + BONUS_TECH_COMBAT * (eb.tech.blin || 0));
+  return Math.max(DEGATS_MIN, atk * PART_ATTAQUE - arm * PART_BLINDAGE);
 }
 function unitsFire(us, loc) {
   let fought = false;
@@ -1840,7 +1931,7 @@ function colonyFire(us, s) {
   if (s.owner === null || s.def <= 0) return false;
   const hs = us.filter(b => !b.dead && hostile(s.owner, b.emp));
   for (const b of hs) {
-    b.hp -= (s.def * 0.3) / hs.length + 0.2;
+    b.hp -= (s.def * TIR_COLONIE) / hs.length + TIR_COLONIE_MIN;
     if (b.hp <= 0) {
       b.dead = 1;
       kill(b, null, s);
@@ -1852,13 +1943,13 @@ function lairSiege(us, s) {
   if (!s.repaire) return false;
   const att = us.filter(u => !u.dead && UT[u.t].atk > 0 && u.emp !== 4);
   if (!att.length || us.some(u => !u.dead && u.emp === 4)) return false;
-  s.lairHp -= att.reduce((x, u) => x + UT[u.t].atk, 0) * 0.3;
+  s.lairHp -= att.reduce((x, u) => x + UT[u.t].atk, 0) * REPAIRE_USURE;
   if (s.lairHp <= 0) {
     s.repaire = false;
     const e = G.emp[att[0].emp];
     e.stats.lairs++;
-    gain(e, 'credits', 'evenements', 150);
-    log('war', e.n + ' détruit le repaire pirate de ' + s.n + ' (+150 crédits).', [e.id]);
+    gain(e, 'credits', 'evenements', REPAIRE_PRIME);
+    log('war', e.n + ' détruit le repaire pirate de ' + s.n + ' (+' + REPAIRE_PRIME + ' crédits).', [e.id]);
   }
   return true;
 }
@@ -1867,12 +1958,12 @@ function colonySiege(us, s) {
   const att = us.filter(u => !u.dead && UT[u.t].atk > 0 && hostile(u.emp, s.owner));
   const defended = us.some(u => !u.dead && u.emp === s.owner && UT[u.t].atk > 0);
   if (!att.length || defended) return false;
-  s.integ = Math.max(0, s.integ - att.length * 2);
+  s.integ = Math.max(0, s.integ - att.length * SIEGE_INTEGRITE);
   if (att[0].emp === 4) {
     const e = G.emp[s.owner];
-    gain(e, 'credits', 'pillage', -Math.min(e.res.credits, 4));
+    gain(e, 'credits', 'pillage', -Math.min(e.res.credits, PILLAGE_PAR_CYCLE));
   } else {
-    s.def -= att.reduce((x, u) => x + UT[u.t].atk, 0) * 0.035;
+    s.def -= att.reduce((x, u) => x + UT[u.t].atk, 0) * SIEGE_DEFENSE;
     if (s.def <= 0) capture(s, att[0].emp);
   }
   return true;
@@ -1952,9 +2043,9 @@ function capture(s, nw) {
   sx(ne).capt++;
   sx(old).captL++;
   s.owner = nw;
-  s.pop = Math.max(0.5, s.pop * 0.6);
-  s.def = 2;
-  s.integ = 50;
+  s.pop = Math.max(CAPTURE_POPULATION_MIN, s.pop * CAPTURE_POPULATION);
+  s.def = CAPTURE_DEFENSE;
+  s.integ = CAPTURE_INTEGRITE;
   s.bld.chantier = 0;
   if (old.id === 0 || nw === 0 || known(G.emp[0], s.id))
     log('war', ne.n + " s'empare de " + s.n + ' (' + old.n + ').', [nw, old.id]);
@@ -2065,7 +2156,7 @@ function economy(e) {
   settleStocks(e, before);
   research(e, colonies.length);
 }
-const tcost = l => Math.round(30 * Math.pow(l + 1, 1.8));
+const tcost = level => Math.round(COUT_RECHERCHE * Math.pow(level + 1, COUT_RECHERCHE_EXPOSANT));
 const RW = {
   joueur: { extr: 3, capt: 2, prop: 2, logi: 2, arme: 1, blin: 1 },
   xeno: { arme: 3, blin: 2, prop: 2, logi: 1, extr: 1, capt: 1 },
@@ -2097,12 +2188,12 @@ const border = (a, b) => {
 function declareWar(a, b) {
   a.status[b.id] = b.status[a.id] = 'guerre';
   a.wt[b.id] = b.wt[a.id] = 0;
-  setRel(a, b, a.rel[b.id] - 30);
+  setRel(a, b, a.rel[b.id] - GUERRE_RELATION);
   log('war', a.n + ' déclare la guerre à ' + b.n + '.', [a.id, b.id]);
 }
 function makePeace(a, b) {
   a.status[b.id] = b.status[a.id] = 'paix';
-  setRel(a, b, a.rel[b.id] + 10);
+  setRel(a, b, a.rel[b.id] + PAIX_RELATION);
   for (const u of [...units(a, 'ass'), ...units(b, 'ass')])
     if (u.m && u.m.k === 'attaque') {
       u.m = null;
@@ -2139,19 +2230,19 @@ function relationDrift(a, b) {
 }
 function considerWar(e, contacts) {
   if (e.dip.war === 'jamais' || contacts.some(o => hostile(e.id, o.id))) return;
-  const ratio = e.dip.war === 'ecrasant' ? 1.6 : 1.35;
+  const ratio = e.dip.war === 'ecrasant' ? GUERRE_RATIO_ECRASANT : GUERRE_RATIO_OPPORTUNISTE;
   const t = contacts
     .filter(o => e.status[o.id] === 'paix' && border(e, o) && combatPow(o) * ratio < combatPow(e))
     .sort((x, y) => combatPow(x) - combatPow(y))[0];
-  if (!t || e.res.credits < 40) return;
-  gain(e, 'credits', 'diplomatie', -40);
+  if (!t || e.res.credits < GUERRE_COUT) return;
+  gain(e, 'credits', 'diplomatie', -GUERRE_COUT);
   declareWar(e, t);
   rep(e, 'dip', true, 'guerre déclarée à ' + t.n);
 }
 function considerPeace(e, contacts) {
   const D = e.dip;
   for (const o of contacts.filter(o => hostile(e.id, o.id))) {
-    if ((e.wt[o.id] || 0) < 25 || (e.tcd['p' + o.id] || 0) > G.tick) continue;
+    if ((e.wt[o.id] || 0) < PAIX_APRES || (e.tcd['p' + o.id] || 0) > G.tick) continue;
     if (D.peace === 'jamais') continue;
     if (D.peace === 'perte' && combatPow(o) < combatPow(e) * 0.9) continue;
     e.tcd['p' + o.id] = G.tick + (o.id === 0 ? 150 : 30);
@@ -2160,19 +2251,19 @@ function considerPeace(e, contacts) {
       makePeace(e, o);
   }
 }
-const treatyFloor = e => (e.dip.treaty === 'toujours' ? 0 : 20);
+const treatyFloor = e => (e.dip.treaty === 'toujours' ? 0 : TRAITE_RELATION_MIN);
 function considerTreaty(e, contacts) {
   if (e.dip.treaty === 'jamais') return;
   const t = contacts
     .filter(o => e.status[o.id] === 'paix' && e.rel[o.id] > treatyFloor(e) && (e.tcd[o.id] || 0) <= G.tick)
     .sort((x, y) => e.rel[y.id] - e.rel[x.id])[0];
-  if (!t || e.res.credits < 20) return;
-  e.tcd[t.id] = G.tick + 40;
-  gain(e, 'credits', 'diplomatie', -20);
+  if (!t || e.res.credits < TRAITE_COUT) return;
+  e.tcd[t.id] = G.tick + TRAITE_DELAI;
+  gain(e, 'credits', 'diplomatie', -TRAITE_COUT);
   if (t.id === 0) addDec('traite', { o: e.id });
   else if (t.dip.treaty !== 'jamais' && e.rel[t.id] > treatyFloor(t)) {
     e.status[t.id] = t.status[e.id] = 'traite';
-    setRel(e, t, e.rel[t.id] + 8);
+    setRel(e, t, e.rel[t.id] + TRAITE_RIVAUX_RELATION);
     log('dip', 'Traité signé entre ' + e.n + ' et ' + t.n + '.', [e.id, t.id]);
     rep(e, 'dip', true, 'traité signé avec ' + t.n);
   }
@@ -2267,8 +2358,9 @@ const DEC = {
   marchand: {
     mk: d => {
       const v = d.sens === 'vente',
-        q = v ? 200 : 150,
-        pr = v ? 130 : 110;
+        offre = v ? MARCHAND_VENTE : MARCHAND_ACHAT,
+        q = offre.quantite,
+        pr = offre.prix;
       Object.assign(d, { q_: q, pr });
       return {
         title: 'Marchand itinérant',
@@ -2314,9 +2406,9 @@ const DEC = {
         def: 1,
         ck: [
           ['PORTE ' + o.sh, 'PHASE ' + o.gate.ph + '/' + GATE.length],
-          ['SABOTER', '-150 CR'],
+          ['SABOTER', '-' + SABOTAGE_COUT + ' CR'],
           ['SABOTER', 'PHASE -1'],
-          ['SABOTER', 'REL -30'],
+          ['SABOTER', 'REL -' + SABOTAGE_RELATION],
           ['ECHEC', '1 SUR 4'],
         ],
       };
@@ -2325,13 +2417,13 @@ const DEC = {
       const p = G.emp[0],
         o = G.emp[d.o];
       if (i !== 0) return;
-      if (p.res.credits < 150) {
+      if (p.res.credits < SABOTAGE_COUT) {
         log('dip', 'Sabotage annulé : crédits insuffisants.', [0]);
         return;
       }
-      gain(p, 'credits', 'diplomatie', -150);
-      setRel(p, o, p.rel[o.id] - 30);
-      if (rnd() < 0.75) {
+      gain(p, 'credits', 'diplomatie', -SABOTAGE_COUT);
+      setRel(p, o, p.rel[o.id] - SABOTAGE_RELATION);
+      if (rnd() < SABOTAGE_REUSSITE) {
         o.gate.ph = Math.max(0, o.gate.ph - 1);
         o.gate.pts = { metal: 0, energie: 0, cristaux: 0, credits: 0 };
         sx(p).sab++;
@@ -2341,10 +2433,13 @@ const DEC = {
             o.n +
             ' recule à la phase ' +
             o.gate.ph +
-            ' (relation -30).',
+            ' (relation -' +
+            SABOTAGE_RELATION +
+            ').',
           [0, o.id],
         );
-      } else log('dip', 'Sabotage manqué contre ' + o.n + ' (relation -30).', [0, o.id]);
+      } else
+        log('dip', 'Sabotage manqué contre ' + o.n + ' (relation -' + SABOTAGE_RELATION + ').', [0, o.id]);
     },
   },
   aide: {
@@ -2361,24 +2456,24 @@ const DEC = {
         ck: [
           ['DEMANDE DE', o.sh],
           ['EN GUERRE', 'CONTRE ' + f.sh],
-          ['ENVOYER', '-80 MET -40 CR'],
-          ['ENVOYER', 'REL +12'],
-          ['REFUSER', 'REL -6'],
+          ['ENVOYER', '-' + AIDE_METAL + ' MET -' + AIDE_CREDITS + ' CR'],
+          ['ENVOYER', 'REL +' + AIDE_RELATION],
+          ['REFUSER', 'REL -' + AIDE_REFUS_RELATION],
         ],
       };
     },
     fx: (d, i) => {
       const p = G.emp[0],
         o = G.emp[d.o];
-      if (i === 0 && p.res.metal >= 80 && p.res.credits >= 40) {
-        gain(p, 'metal', 'diplomatie', -80);
-        gain(p, 'credits', 'diplomatie', -40);
-        gain(o, 'metal', 'diplomatie', 80);
-        setRel(p, o, p.rel[o.id] + 12);
-        log('dip', "Livraison d'armes à " + o.n + ' (relation +12).', [0, o.id]);
+      if (i === 0 && p.res.metal >= AIDE_METAL && p.res.credits >= AIDE_CREDITS) {
+        gain(p, 'metal', 'diplomatie', -AIDE_METAL);
+        gain(p, 'credits', 'diplomatie', -AIDE_CREDITS);
+        gain(o, 'metal', 'diplomatie', AIDE_METAL);
+        setRel(p, o, p.rel[o.id] + AIDE_RELATION);
+        log('dip', "Livraison d'armes à " + o.n + ' (relation +' + AIDE_RELATION + ').', [0, o.id]);
       } else {
-        setRel(p, o, p.rel[o.id] - 6);
-        log('dip', o.n + " n'a pas reçu d'aide (relation -6).", [0, o.id]);
+        setRel(p, o, p.rel[o.id] - AIDE_REFUS_RELATION);
+        log('dip', o.n + " n'a pas reçu d'aide (relation -" + AIDE_REFUS_RELATION + ').', [0, o.id]);
       }
     },
   },
@@ -2394,13 +2489,13 @@ const DEC = {
         ['DECOUVERTE A', G.sys[d.s].n],
         ['RESSOURCE', RL[d.r].toUpperCase()],
         ['RESERVE', fmtR(d.amt)],
-        ['PRIORISER', '80 CYCLES'],
+        ['PRIORISER', DELAI_GISEMENT + ' CYCLES'],
       ],
     }),
     fx: (d, i) => {
       const p = G.emp[0];
       if (i === 0) {
-        p.focusSite = { id: d.s, until: G.tick + 80 };
+        p.focusSite = { id: d.s, until: G.tick + DELAI_GISEMENT };
         log('int', 'Les extracteurs priorisent le gisement de ' + G.sys[d.s].n + '.', [0]);
       }
     },
@@ -2417,7 +2512,7 @@ const DEC = {
           ['RELATION', (r >= 0 ? '+' : '') + r],
           ['SI SIGNE', '+0,5 CR/C'],
           ['SI SIGNE', 'PAS DE GUERRE'],
-          ['SI REFUSE', 'REL -8'],
+          ['SI REFUSE', 'REL -' + TRAITE_REFUS_RELATION],
         ],
         title: 'Traité proposé par ' + o.n,
         sh: 'TRAITE ?',
@@ -2433,10 +2528,10 @@ const DEC = {
       if (!o.alive) return;
       if (i === 0 && me.status[o.id] === 'paix') {
         me.status[o.id] = o.status[0] = 'traite';
-        setRel(me, o, me.rel[o.id] + 10);
+        setRel(me, o, me.rel[o.id] + TRAITE_SIGNE_RELATION);
         log('dip', 'Traité signé avec ' + o.n + '.', [0, o.id]);
       } else {
-        setRel(me, o, me.rel[o.id] - 8);
+        setRel(me, o, me.rel[o.id] - TRAITE_REFUS_RELATION);
         log('dip', 'Traité refusé, ' + o.n + ' le prend mal.', [0, o.id]);
       }
     },
@@ -2475,7 +2570,7 @@ const DEC = {
         ['DECISION', 'ANOMALIE'],
         ['DECOUVERTE A', G.sys[d.s].n],
         ['ETUDIER', 'RECHERCHE'],
-        ['EXPLOITER', '+80 CRISTAUX'],
+        ['EXPLOITER', '+' + ANOMALIE_CRISTAUX + ' CRISTAUX'],
         ['RISQUE', 'PIEGE'],
       ],
       title: 'Anomalie analysée à ' + G.sys[d.s].n,
@@ -2491,7 +2586,7 @@ const DEC = {
       if (i === 0) {
         const k = me.cur || autoFocus(me);
         if (k) {
-          me.rp[k] += tcost(me.tech[k]) * 0.6;
+          me.rp[k] += tcost(me.tech[k]) * ANOMALIE_RECHERCHE;
           log(
             'sci',
             "Étude de l'anomalie de " + s.n + ' : la recherche en ' + TN[k] + ' progresse nettement.',
@@ -2499,12 +2594,12 @@ const DEC = {
           );
         }
       } else if (i === 1) {
-        if (rnd() < 0.65) {
-          gain(me, 'cristaux', 'evenements', 80);
-          log('evt', "Exploitation de l'anomalie de " + s.n + ' : +80 cristaux.', [0]);
+        if (rnd() < ANOMALIE_REUSSITE) {
+          gain(me, 'cristaux', 'evenements', ANOMALIE_CRISTAUX);
+          log('evt', "Exploitation de l'anomalie de " + s.n + ' : +' + ANOMALIE_CRISTAUX + ' cristaux.', [0]);
         } else {
           const P = G.emp[4];
-          for (let k = 0; k < 2; k++) {
+          for (let k = 0; k < ANOMALIE_PILLARDS; k++) {
             const u = spawn(P, 'pir', s.id);
             u.home = s.id;
           }
@@ -2534,8 +2629,8 @@ const DEC = {
       const me = G.emp[0],
         s = G.sys[d.s];
       if (i === 0) {
-        if (rnd() < 0.75) {
-          const g = ri(60, 140);
+        if (rnd() < EPAVE_REUSSITE) {
+          const g = ri(EPAVE_GAIN[0], EPAVE_GAIN[1]);
           gain(me, 'credits', 'evenements', g);
           log('evt', 'Épave de ' + s.n + ' récupérée : +' + g + ' crédits.', [0]);
         } else {
@@ -2545,16 +2640,20 @@ const DEC = {
           log('evt', "L'épave de " + s.n + ' cachait une balise pirate.', [0]);
         }
       } else {
-        for (const o of majors()) if (o.id) setRel(me, o, me.rel[o.id] + 2);
-        log('evt', 'Épave de ' + s.n + ' signalée aux autorités galactiques (réputation +2).', [0]);
+        for (const o of majors()) if (o.id) setRel(me, o, me.rel[o.id] + EPAVE_REPUTATION);
+        log(
+          'evt',
+          'Épave de ' + s.n + ' signalée aux autorités galactiques (réputation +' + EPAVE_REPUTATION + ').',
+          [0],
+        );
       }
     },
   },
 };
 function addDec(k, p) {
   if (G.dec.some(d => d.k === k && d.o === p.o && d.s === p.s)) return;
-  if (G.dec.length >= 3 && k !== 'paix' && k !== 'traite') return;
-  const d = { id: G.nid++, k, ...p, t: G.tick, ttl: 30 };
+  if (G.dec.length >= DECISIONS_EN_ATTENTE_MAX && k !== 'paix' && k !== 'traite') return;
+  const d = { id: G.nid++, k, ...p, t: G.tick, ttl: DUREE_DECISION };
   Object.assign(d, DEC[k].mk(d));
   G.dec.push(d);
   log('dec', 'Décision : ' + d.title, [0]);
@@ -2574,24 +2673,29 @@ function decide(id, i, auto) {
 
 /* débouchés : améliorations et porte stellaire */
 const UPMAX = 5,
-  upCost = l => ({ metal: 140 * (l + 1), energie: 70 * (l + 1), credits: 50 * (l + 1) });
-const GATE = [0, 1, 2, 3, 4].map(i => ({
-  metal: Math.round(900 * Math.pow(1.5, i)),
-  energie: Math.round(650 * Math.pow(1.5, i)),
-  cristaux: Math.round(260 * Math.pow(1.5, i)),
-  credits: Math.round(420 * Math.pow(1.5, i)),
+  upCost = level => ({
+    metal: COUT_AMELIORATION.metal * (level + 1),
+    energie: COUT_AMELIORATION.energie * (level + 1),
+    credits: COUT_AMELIORATION.credits * (level + 1),
+  });
+const GATE = Array.from({ length: PORTE_PHASES }, (_, phase) => ({
+  metal: Math.round(PORTE_PHASE_1.metal * Math.pow(PORTE_CROISSANCE, phase)),
+  energie: Math.round(PORTE_PHASE_1.energie * Math.pow(PORTE_CROISSANCE, phase)),
+  cristaux: Math.round(PORTE_PHASE_1.cristaux * Math.pow(PORTE_CROISSANCE, phase)),
+  credits: Math.round(PORTE_PHASE_1.credits * Math.pow(PORTE_CROISSANCE, phase)),
 }));
 function buyUp(e, t, manual) {
   if (upk(e, t) >= UPMAX) return 'niveau maximum';
   const c = upCost(upk(e, t));
   for (const k in c)
-    if (e.res[k] < c[k] + (manual ? 0 : stockCap(e, k) * 0.3)) return 'manque de ' + RL[k].toLowerCase();
+    if (e.res[k] < c[k] + (manual ? 0 : stockCap(e, k) * RESERVE_AVANT_AMELIORATION))
+      return 'manque de ' + RL[k].toLowerCase();
   pay(e, c, 'ameliorations');
   e.up[t]++;
   for (const u of units(e, t)) {
     const r = u.hp / u.max;
     u.max *= (1.15 / (1 + 0.15 * (e.up[t] - 1))) * (1 + 0.15 * (e.up[t] - 1));
-    u.max = UT[t].hp * (1 + 0.15 * e.tech.blin) * (1 + 0.15 * e.up[t]);
+    u.max = UT[t].hp * (1 + BONUS_TECH_COMBAT * e.tech.blin) * (1 + BONUS_AMELIORATION * e.up[t]);
     u.hp = u.max * r;
   }
   if (e.id === 0) log('sci', 'Amélioration : ' + UT[t].np.toLowerCase() + ' niveau ' + e.up[t] + '.', [0]);
@@ -2600,7 +2704,7 @@ function buyUp(e, t, manual) {
 function surplus(e) {
   if (e.p === 'pirate') return;
   const m = e.surplus;
-  if (m !== 'porte' && G.tick % 6 === 0) {
+  if (m !== 'porte' && G.tick % PERIODE_AMELIORATIONS === 0) {
     const order = [e.upPrio, ...TYPES.filter(t => t !== e.upPrio)].sort(
       (a, b) => (a === e.upPrio ? -1 : 0) || upk(e, a) - upk(e, b),
     );
@@ -2618,7 +2722,7 @@ function surplus(e) {
       done = false;
       const over = e.res[r] - stockCap(e, r) * keepOf(e);
       if (over > 0) {
-        const q = Math.min(rem, over * 0.08);
+        const q = Math.min(rem, over * PORTE_PART_EXCEDENT);
         e.res[r] -= q;
         flow(e, r, 'porte', -q);
         e.gate.pts[r] += q;
@@ -2821,11 +2925,12 @@ function runEmpire(e) {
   groupAssault(e);
 }
 function regenSites() {
-  if (G.tick % 5 !== 0) return;
+  if (G.tick % REGEN_PERIODE !== 0) return;
   for (const s of G.sys)
     for (const st of s.sites) {
       const d = SITES[st.t];
-      if (d.r && st.amt < st.max) st.amt = Math.min(st.max, st.amt + d.regen * 5 * (1.6 - st.amt / st.max));
+      if (d.r && st.amt < st.max)
+        st.amt = Math.min(st.max, st.amt + d.regen * REGEN_PERIODE * (REGEN_RESERVE_BASSE - st.amt / st.max));
     }
 }
 function expireDecisions() {
@@ -2845,7 +2950,7 @@ function clampStocks() {
     }
 }
 function victoryOf(e) {
-  if (own(e).length >= Math.ceil(G.sys.length * 0.6)) return 'Domination';
+  if (own(e).length >= Math.ceil(G.sys.length * PART_DOMINATION)) return 'Domination';
   if (TECH.every(t => e.tech[t.k] >= TMAX)) return 'Ascension';
   if (e.gate.ph >= GATE.length) return 'Porte stellaire';
   return null;
