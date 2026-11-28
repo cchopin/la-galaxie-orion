@@ -2582,6 +2582,7 @@ function decide(id, i, auto) {
     if (auto) X.decAuto++;
   }
   DEC[d.k].fx(d, i);
+  clampStocks(); // un gain de décision ne laisse jamais un stock au-dessus de son plafond
   if (auto) log('dec', 'Décision par défaut : ' + d.so[i].toLowerCase() + '.', [0]);
 }
 

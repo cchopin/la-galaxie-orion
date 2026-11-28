@@ -277,6 +277,16 @@ test('épave : signaler améliore de 2 la relation avec chaque empire', () => {
   );
 });
 
+test('décision : un gain ne laisse pas un stock au-dessus de son plafond', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    cap = S.stockCap(p, 'credits');
+  Object.assign(p.res, { metal: 300, credits: cap - 10 });
+  poser(S, 'marchand', { r: 'metal', sens: 'vente' }, 0);
+  assert.equal(p.res.credits, cap);
+  assert.equal(p.res.metal, 100);
+});
+
 test('file de décisions : pas de doublon, paix et traité passent malgré la limite de trois', () => {
   const S = fresh();
   S.addDec('sabotage', { o: 1 });
