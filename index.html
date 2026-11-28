@@ -1659,39 +1659,50 @@ function aiBld(u, e) {
 }
 
 /* pirates */
+/* cadence d'armement des repaires : de plus en plus rapide, effectif de plus en plus grand */
+const lairPeriod = () =>
+  Math.max(PIRATE_PERIODE_MIN, PIRATE_PERIODE_DEBUT - Math.floor(G.tick / PIRATE_ACCELERATION));
+const lairCrew = () => PIRATES_PAR_REPAIRE + Math.floor(G.tick / PIRATE_RENFORT);
+function lairSpawns(P) {
+  for (const s of G.sys) {
+    if (!s.repaire || G.tick % lairPeriod() !== 0) continue;
+    if (units(P).filter(u => u.home === s.id).length >= lairCrew()) continue;
+    const u = spawn(P, 'pir', s.id);
+    u.home = s.id;
+    u.max = u.hp = PIRATE_PV_BASE + G.tick / PIRATE_CYCLES_PAR_PV;
+  }
+}
+/* attrait d'une unité pour un pillard : convois chargés d'abord, unités armées à éviter */
+function preyValue(x) {
+  if (x.t === 'ext') return 1 + (2 * x.cargo) / 40;
+  if (x.t === 'exp') return 1;
+  return -1.5 * (UT[x.t].atk > 0);
+}
+/* un pillard choisit sa proie dans un rayon de 4 sauts autour de son repaire */
+function raidTarget(u) {
+  const d = distFrom([u.home]);
+  let best = null,
+    bestScore = -1e9;
+  for (const s of G.sys) {
+    if (d[s.id] > PIRATE_RAYON) continue;
+    let sc = -d[s.id] * 0.5 + rnd();
+    for (const x of G.units) if (!x.dead && x.loc === s.id && x.emp !== 4) sc += preyValue(x);
+    if (s.owner !== null) sc += 0.5 - s.def * 0.3;
+    if (sc > bestScore) {
+      bestScore = sc;
+      best = s.id;
+    }
+  }
+  return best;
+}
 function pirates() {
   const P = G.emp[4];
-  if (!G.sys.some(s => s.repaire) && G.tick % 80 === 0) newLair();
-  for (const s of G.sys)
-    if (
-      s.repaire &&
-      G.tick % Math.max(18, 34 - Math.floor(G.tick / 150)) === 0 &&
-      units(P).filter(u => u.home === s.id).length < 3 + Math.floor(G.tick / 300)
-    ) {
-      const u = spawn(P, 'pir', s.id);
-      u.home = s.id;
-      u.max = u.hp = 9 + G.tick / 100;
-    }
+  if (!G.sys.some(s => s.repaire) && G.tick % REPAIRE_REAPPARITION === 0) newLair();
+  lairSpawns(P);
   for (const u of units(P)) {
-    if (u.path.length) continue;
-    if (enemiesHereAny(u)) continue;
-    const d = distFrom([u.home]);
-    let best = null,
-      bs = -1e9;
-    for (const s of G.sys) {
-      if (d[s.id] > 4) continue;
-      let sc = -d[s.id] * 0.5 + rnd();
-      for (const x of G.units)
-        if (!x.dead && x.loc === s.id && x.emp !== 4) {
-          sc += x.t === 'ext' ? 1 + (2 * x.cargo) / 40 : x.t === 'exp' ? 1 : -1.5 * (UT[x.t].atk > 0);
-        }
-      if (s.owner !== null) sc += 0.5 - s.def * 0.3;
-      if (sc > bs) {
-        bs = sc;
-        best = s.id;
-      }
-    }
-    if (best != null) sendTo(u, best);
+    if (u.path.length || enemiesHereAny(u)) continue;
+    const target = raidTarget(u);
+    if (target != null) sendTo(u, target);
   }
 }
 function enemiesHereAny(u) {
@@ -1898,38 +1909,42 @@ function engClose() {
     if (X.hist.length > 10) X.hist.pop();
   }
 }
-function kill(b, a, s) {
-  const eb = G.emp[b.emp];
-  if (eb.p !== 'pirate') {
-    const X = sx(eb);
-    X.loss[b.t] = (X.loss[b.t] || 0) + 1;
-    X.cause[!a ? 'def' : a.emp === 4 ? 'pir' : 'emp']++;
+/* b est détruit ; a est l'unité qui a tiré, absente si ce sont les défenses d'une colonie */
+function killStats(b, a) {
+  const victim = G.emp[b.emp];
+  if (victim.p !== 'pirate') {
+    const stat = sx(victim);
+    stat.loss[b.t] = (stat.loss[b.t] || 0) + 1;
+    stat.cause[!a ? 'def' : a.emp === 4 ? 'pir' : 'emp']++;
   }
   if (a && G.emp[a.emp].p !== 'pirate') {
-    const X = sx(G.emp[a.emp]);
-    X.kill[b.t] = (X.kill[b.t] || 0) + 1;
+    const stat = sx(G.emp[a.emp]);
+    stat.kill[b.t] = (stat.kill[b.t] || 0) + 1;
   }
   if (a && a.emp === 0) engT(b.loc).k++;
   if (b.emp === 0) engT(b.loc).l++;
   if (a) G.emp[a.emp].stats.kills++;
-  eb.stats.lostU++;
-  if (b.t === 'ext' && b.cargo > 0) eb.stats.lost += b.cargo;
-  if (b.emp === 0)
-    log(
-      'war',
-      UT[b.t].n +
-        (b.t === 'exp' ? ' ' + EQ[b.eq].toLowerCase() : '') +
-        ' détruit à ' +
-        G.sys[b.loc].n +
-        (a ? ' par ' + (a.emp === 4 ? 'des pirates' : G.emp[a.emp].n) : ' par les défenses') +
-        (b.t === 'ext' && b.cargo > 0
-          ? ', ' + Math.round(b.cargo) + ' ' + RL[b.cr].toLowerCase() + ' perdus'
-          : '') +
-        '.',
-      [0],
-    );
+  victim.stats.lostU++;
+  if (b.t === 'ext' && b.cargo > 0) victim.stats.lost += b.cargo;
+}
+function lossMessage(b, a) {
+  const kind = UT[b.t].n + (b.t === 'exp' ? ' ' + EQ[b.eq].toLowerCase() : ''),
+    by = a ? ' par ' + (a.emp === 4 ? 'des pirates' : G.emp[a.emp].n) : ' par les défenses',
+    lostCargo = b.t === 'ext' && b.cargo > 0;
+  return (
+    kind +
+    ' détruit à ' +
+    G.sys[b.loc].n +
+    by +
+    (lostCargo ? ', ' + Math.round(b.cargo) + ' ' + RL[b.cr].toLowerCase() + ' perdus' : '') +
+    '.'
+  );
+}
+function kill(b, a) {
+  killStats(b, a);
+  if (b.emp === 0) log('war', lossMessage(b, a), [0]);
   else if (a && a.emp === 0 && b.emp !== 4)
-    log('war', UT[b.t].n + ' de ' + eb.n + ' détruit à ' + G.sys[b.loc].n + '.', [0, b.emp]);
+    log('war', UT[b.t].n + ' de ' + G.emp[b.emp].n + ' détruit à ' + G.sys[b.loc].n + '.', [0, b.emp]);
 }
 function capture(s, nw) {
   const old = G.emp[s.owner],
@@ -1957,73 +1972,98 @@ function capture(s, nw) {
 }
 
 /* économie et recherche */
-function economy(e) {
-  if (e.p === 'pirate') return;
+/* flux : cumul du cycle versé dans la fenêtre, moyenne publiée tous les 20 cycles pour le tableau de bord */
+function rollFlows(e) {
   if (e.fa) {
     e.fr = e.fr || {};
     for (const r in e.fa) {
-      const F = (e.fr[r] = e.fr[r] || {});
-      for (const k in e.fa[r]) F[k] = (F[k] || 0) + e.fa[r][k];
+      const sums = (e.fr[r] = e.fr[r] || {});
+      for (const src in e.fa[r]) sums[src] = (sums[src] || 0) + e.fa[r][src];
     }
     e.fa = {};
   }
-  if (G.tick % 20 === 0 && e.fr) {
-    e.fl = {};
-    for (const r in e.fr) {
-      e.fl[r] = {};
-      for (const k in e.fr[r]) e.fl[r][k] = e.fr[r][k] / 20;
-    }
-    e.fr = {};
+  if (G.tick % FENETRE_FLUX !== 0 || !e.fr) return;
+  e.fl = {};
+  for (const r in e.fr) {
+    e.fl[r] = {};
+    for (const src in e.fr[r]) e.fl[r][src] = e.fr[r][src] / FENETRE_FLUX;
   }
+  e.fr = {};
+}
+/* station minière : chaque gisement de la colonie produit, la réserve ne s'use qu'à moitié */
+function mineOutput(e, s, integrity) {
+  for (const site of s.sites) {
+    const res = SITES[site.t].r;
+    if (!res || site.amt <= 0) continue;
+    const out = Math.min(
+      MINE_CADENCE *
+        (1 + EXTRACTION_PAR_NIVEAU * e.tech.extr) *
+        (MINE_PART_FIXE + (MINE_PART_RESERVE * site.amt) / site.max),
+      site.amt,
+    );
+    site.amt -= out * MINE_USURE;
+    gain(e, res, 'mines', out * integrity);
+  }
+}
+const defenseCap = (e, s) =>
+  (DEFENSE_BASE + s.pop + DEFENSE_PAR_TOURELLE * (s.bld.tour || 0)) * (s.id === e.cap ? DEFENSE_CAPITALE : 1);
+const besieged = s => G.units.some(u => u.loc === s.id && hostile(s.owner, u.emp));
+/* les unités à quai dans une colonie se réparent, plus vite avec un chantier naval */
+function healDocked(e, s) {
+  const heal = s.bld.chantier ? SOIN_CHANTIER : SOIN_COLONIE;
+  for (const u of G.units)
+    if (!u.dead && u.emp === e.id && u.loc === s.id && !u.path.length && u.hp < u.max)
+      u.hp = Math.min(u.max, u.hp + heal);
+}
+/* un cycle d'une colonie : revenus, défense, population, intégrité, mine, soins */
+function colonyCycle(e, s) {
+  const integrity = s.integ / 100;
+  for (const res of ['credits', 'metal', 'energie']) {
+    const [fixed, perPop] = REVENU_COLONIE[res];
+    gain(e, res, 'colonies', (fixed + perPop * s.pop) * integrity);
+  }
+  gain(e, 'cristaux', 'colonies', CRISTAUX_PAR_POPULATION * s.pop * integrity);
+  const cap = defenseCap(e, s);
+  if (s.def < cap) s.def = Math.min(cap, s.def + DEFENSE_REGEN);
+  if (s.pop < 1 + s.hab * POPULATION_PAR_HABITABILITE) s.pop += CROISSANCE_POPULATION * (0.5 + s.hab);
+  if (s.integ < 100 && !besieged(s)) s.integ = Math.min(100, s.integ + INTEGRITE_REGEN);
+  if (s.bld.mine === e.id + 1) mineOutput(e, s, integrity);
+  healDocked(e, s);
+}
+/* plafonne les stocks puis met à jour la tendance lissée de chaque ressource */
+function settleStocks(e, before) {
+  for (const k of RES) {
+    const capped = clamp(e.res[k], 0, stockCap(e, k));
+    if (capped < e.res[k]) flow(e, k, 'plafond', capped - e.res[k]);
+    e.res[k] = capped;
+  }
+  for (const k of RES) {
+    const delta = e.res[k] - before[k];
+    e.inc[k] = e.inc[k] * 0.85 + delta * 0.15;
+  }
+}
+function research(e, colonies) {
+  const field = e.focus === 'auto' ? autoFocus(e) : e.focus;
+  e.cur = field;
+  if (!field || e.tech[field] >= TMAX) return;
+  const spent = Math.min(e.res.cristaux, RECHERCHE_BASE + RECHERCHE_PAR_COLONIE * colonies);
+  gain(e, 'cristaux', 'recherche', -spent);
+  e.rp[field] += spent;
+  const cost = tcost(e.tech[field]);
+  if (e.rp[field] < cost) return;
+  e.rp[field] -= cost;
+  e.tech[field]++;
+  if (e.id === 0) log('sci', 'Percée : ' + TN[field] + ' niveau ' + e.tech[field] + '.', [0]);
+}
+function economy(e) {
+  if (e.p === 'pirate') return;
+  rollFlows(e);
   const before = { ...e.res },
-    o = own(e);
-  for (const s of o) {
-    const k = s.integ / 100;
-    gain(e, 'credits', 'colonies', (0.2 + 0.1 * s.pop) * k);
-    gain(e, 'metal', 'colonies', (0.25 + 0.05 * s.pop) * k);
-    gain(e, 'energie', 'colonies', (0.45 + 0.06 * s.pop) * k);
-    gain(e, 'cristaux', 'colonies', 0.03 * s.pop * k);
-    const base = (4 + s.pop + 4 * (s.bld.tour || 0)) * (s.id === e.cap ? 2 : 1);
-    if (s.def < base) s.def = Math.min(base, s.def + 0.08);
-    if (s.pop < 1 + s.hab * 5) s.pop += 0.012 * (0.5 + s.hab);
-    if (s.integ < 100 && !G.units.some(u => u.loc === s.id && hostile(s.owner, u.emp)))
-      s.integ = Math.min(100, s.integ + 0.15);
-    if (s.bld.mine === e.id + 1)
-      for (const st of s.sites) {
-        const r = SITES[st.t].r;
-        if (r && st.amt > 0) {
-          const q = Math.min(1.5 * (1 + 0.2 * e.tech.extr) * (0.35 + (0.65 * st.amt) / st.max), st.amt);
-          st.amt -= q * 0.5;
-          gain(e, r, 'mines', q * k);
-        }
-      }
-    for (const u of G.units)
-      if (!u.dead && u.emp === e.id && u.loc === s.id && !u.path.length && u.hp < u.max)
-        u.hp = Math.min(u.max, u.hp + (s.bld.chantier ? 1 : 0.3));
-  }
-  gain(e, 'energie', 'entretien', -units(e).length * 0.12);
-  for (const k of RES) {
-    const c = clamp(e.res[k], 0, stockCap(e, k));
-    if (c < e.res[k]) flow(e, k, 'plafond', c - e.res[k]);
-    e.res[k] = c;
-  }
-  for (const k of RES) {
-    const d = e.res[k] - before[k];
-    e.inc[k] = e.inc[k] * 0.85 + d * 0.15;
-  }
-  const f = e.focus === 'auto' ? autoFocus(e) : e.focus;
-  e.cur = f;
-  if (f && e.tech[f] < TMAX) {
-    const q = Math.min(e.res.cristaux, 0.8 + 0.25 * o.length);
-    gain(e, 'cristaux', 'recherche', -q);
-    e.rp[f] += q;
-    const c = tcost(e.tech[f]);
-    if (e.rp[f] >= c) {
-      e.rp[f] -= c;
-      e.tech[f]++;
-      if (e.id === 0) log('sci', 'Percée : ' + TN[f] + ' niveau ' + e.tech[f] + '.', [0]);
-    }
-  }
+    colonies = own(e);
+  for (const s of colonies) colonyCycle(e, s);
+  gain(e, 'energie', 'entretien', -units(e).length * ENTRETIEN_PAR_UNITE);
+  settleStocks(e, before);
+  research(e, colonies.length);
 }
 const tcost = l => Math.round(30 * Math.pow(l + 1, 1.8));
 const RW = {
@@ -2071,27 +2111,31 @@ function makePeace(a, b) {
   log('dip', 'Paix signée entre ' + a.n + ' et ' + b.n + '.', [a.id, b.id]);
 }
 /* diplomatie : dérive des relations pour chaque paire, puis initiatives de chaque empire */
+/* variation de relation par cycle selon la frontière, le statut et les personnalités */
+function relationDelta(a, b, status) {
+  const any = p => a.p === p || b.p === p;
+  let delta = 0;
+  if (border(a, b)) delta -= DERIVE_FRONTIERE;
+  if (status === 'traite') delta += DERIVE_TRAITE;
+  if (status === 'guerre') delta -= DERIVE_GUERRE;
+  if (any('xeno')) delta -= DERIVE_XENOPHOBE;
+  if (any('marchand') && status === 'traite') delta += DERIVE_MARCHAND;
+  return delta;
+}
 function relationDrift(a, b) {
-  const st = a.status[b.id];
-  let d = 0;
-  if (border(a, b)) d -= 0.06;
-  if (st === 'traite') d += 0.12;
-  if (st === 'guerre') {
-    d -= 0.04;
-    a.wt[b.id] = b.wt[a.id] = (a.wt[b.id] || 0) + 1;
-  }
-  if (a.p === 'xeno' || b.p === 'xeno') d -= 0.05;
-  if ((a.p === 'marchand' || b.p === 'marchand') && st === 'traite') d += 0.08;
-  if (st === 'guerre' && a.id && b.id && a.wt[b.id] > 160) {
+  const status = a.status[b.id],
+    atWar = status === 'guerre';
+  if (atWar) a.wt[b.id] = b.wt[a.id] = (a.wt[b.id] || 0) + 1;
+  if (atWar && a.id && b.id && a.wt[b.id] > PAIX_FORCEE_ENTRE_RIVAUX) {
     makePeace(a, b);
     return;
   }
-  setRel(a, b, a.rel[b.id] + d);
-  if (st !== 'traite') return;
-  if (a.rel[b.id] < -30) {
+  setRel(a, b, a.rel[b.id] + relationDelta(a, b, status));
+  if (status !== 'traite') return;
+  if (a.rel[b.id] < RUPTURE_TRAITE) {
     a.status[b.id] = b.status[a.id] = 'paix';
     log('dip', 'Traité rompu entre ' + a.n + ' et ' + b.n + '.', [a.id, b.id]);
-  } else for (const e of [a, b]) gain(e, 'credits', 'traites', 0.5);
+  } else for (const e of [a, b]) gain(e, 'credits', 'traites', REVENU_TRAITE);
 }
 function considerWar(e, contacts) {
   if (e.dip.war === 'jamais' || contacts.some(o => hostile(e.id, o.id))) return;
@@ -2665,54 +2709,63 @@ function objectives() {
   }
 }
 /* décisions déclenchées par la situation */
+/* chaque situation renvoie vrai si elle a posé une décision : son délai de garde démarre alors */
+function convoyAlert(p) {
+  for (const u of units(p, 'ext')) {
+    if (u.cargo < 15) continue;
+    const near = [u.loc, ...(u.path.length ? [u.path[0]] : [])];
+    const enemies = G.units.filter(
+      x => !x.dead && near.includes(x.loc) && UT[x.t].atk > 0 && hostile(0, x.emp),
+    ).length;
+    if (!enemies || !network(p).has(u.loc)) continue;
+    if (G.units.some(x => !x.dead && x.emp === 0 && x.t === 'gar' && x.loc === u.loc)) continue;
+    addDec('convoi', { u: u.id, s: u.loc, n: enemies });
+    return true;
+  }
+  return false;
+}
+function merchantVisit(p) {
+  if (G.tick <= 40 || rnd() >= PROBA_MARCHAND) return false;
+  const plenty = RES.filter(r => r !== 'credits' && p.res[r] > stockCap(p, r) * 0.6);
+  if (plenty.length) addDec('marchand', { r: pick(plenty), sens: 'vente' });
+  else if (p.res.credits > 180) addDec('marchand', { r: wantRes(p)[0], sens: 'achat' });
+  else return false;
+  return true;
+}
+/* une seule proposition de sabotage par rival et par phase de sa porte */
+function sabotageChance(p) {
+  for (const o of majors()) {
+    if (o.id === 0 || !p.contact[o.id] || o.gate.ph < PHASE_SABOTAGE) continue;
+    p.sabS = p.sabS || {};
+    if (p.sabS[o.id] === o.gate.ph) continue;
+    p.sabS[o.id] = o.gate.ph;
+    addDec('sabotage', { o: o.id });
+    return true;
+  }
+  return false;
+}
+function allyRequest() {
+  for (const o of majors()) {
+    if (o.id === 0 || !ally(0, o.id)) continue;
+    const foe = majors().find(x => x.id !== 0 && hostile(o.id, x.id));
+    if (foe && rnd() < PROBA_AIDE) {
+      addDec('aide', { o: o.id, f: foe.id });
+      return true;
+    }
+  }
+  return false;
+}
+const SITUATIONS = [
+  ['conv', convoyAlert, DELAI_CONVOI],
+  ['mar', merchantVisit, DELAI_MARCHAND],
+  ['sab', sabotageChance, DELAI_SABOTAGE],
+  ['aide', allyRequest, DELAI_AIDE],
+];
 function situations() {
   const p = G.emp[0];
   if (!p.alive) return;
-  const cd = p.cd,
-    ok = k => (cd[k] || 0) <= G.tick;
-  if (ok('conv'))
-    for (const u of units(p, 'ext')) {
-      if (u.cargo < 15) continue;
-      const near = [u.loc, ...(u.path.length ? [u.path[0]] : [])];
-      const en = G.units.filter(
-        x => !x.dead && near.includes(x.loc) && UT[x.t].atk > 0 && hostile(0, x.emp),
-      ).length;
-      if (!en || !network(p).has(u.loc)) continue;
-      if (G.units.some(x => !x.dead && x.emp === 0 && x.t === 'gar' && x.loc === u.loc)) continue;
-      addDec('convoi', { u: u.id, s: u.loc, n: en });
-      cd.conv = G.tick + 45;
-      break;
-    }
-  if (ok('mar') && G.tick > 40 && rnd() < 0.006) {
-    const hi = RES.filter(r => r !== 'credits' && p.res[r] > stockCap(p, r) * 0.6);
-    if (hi.length) {
-      addDec('marchand', { r: pick(hi), sens: 'vente' });
-      cd.mar = G.tick + 240;
-    } else if (p.res.credits > 180) {
-      addDec('marchand', { r: wantRes(p)[0], sens: 'achat' });
-      cd.mar = G.tick + 240;
-    }
-  }
-  if (ok('sab'))
-    for (const o of majors()) {
-      if (o.id === 0 || !p.contact[o.id] || o.gate.ph < 3) continue;
-      p.sabS = p.sabS || {};
-      if (p.sabS[o.id] === o.gate.ph) continue;
-      p.sabS[o.id] = o.gate.ph;
-      addDec('sabotage', { o: o.id });
-      cd.sab = G.tick + 60;
-      break;
-    }
-  if (ok('aide'))
-    for (const o of majors()) {
-      if (o.id === 0 || !ally(0, o.id)) continue;
-      const foe = majors().find(x => x.id !== 0 && hostile(o.id, x.id));
-      if (foe && rnd() < 0.02) {
-        addDec('aide', { o: o.id, f: foe.id });
-        cd.aide = G.tick + 140;
-        break;
-      }
-    }
+  for (const [key, trigger, delay] of SITUATIONS)
+    if ((p.cd[key] || 0) <= G.tick && trigger(p)) p.cd[key] = G.tick + delay;
 }
 
 /* statistiques pour le tableau de bord */
