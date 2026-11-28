@@ -422,9 +422,11 @@ async function principal() {
   const nav = (navigateur = await lancerNavigateur());
   const ctx = await nav.newContext({ viewport: { width: 1440, height: 900 } });
   ctx.setDefaultTimeout(5000);
-  await ctx.route(/fonts\.(googleapis|gstatic)\.com/, r =>
-    r.fulfill({ status: 200, contentType: 'text/css', body: '' }),
-  );
+  /* la page ne doit rien charger du réseau : toute requête hors du fichier local est une anomalie */
+  await ctx.route(/^https?:/, r => {
+    signaler('réseau', r.request().url());
+    return r.abort();
+  });
   const page = await ctx.newPage();
   page.on('pageerror', e =>
     signaler('erreur JavaScript', e.message + ' | ' + String(e.stack).split('\n').slice(1, 5).join(' | ')),
