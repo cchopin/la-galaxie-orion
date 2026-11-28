@@ -4382,7 +4382,7 @@ function couts() {
         "Cadence d'un extracteur",
         dec1(EXTRACTION_CADENCE * (1 + EXTRACTION_PAR_NIVEAU * p.tech.extr)) + ' /cycle',
       ],
-      ["Soute d'un extracteur", UT.ext.cap + SOUTE_PAR_NIVEAU * p.tech.extr + ' unités'],
+      ["Soute d'un extracteur", extCap(p) + ' unités'],
       ['Prochain niveau de recherche', p.cur ? tcost(p.tech[p.cur]) + ' cristaux' : '-'],
       ['Guerre / traité', '40 / 20 crédits'],
     ]
