@@ -1,4 +1,31 @@
 /*SIM-START*/
+/* ---------- équilibrage ----------
+   Valeurs de règles réglables, regroupées ici. Les tables de données (unités, bâtiments, gisements, recherche)
+   suivent. Les pondérations internes des choix automatiques restent dans leurs fonctions. */
+/* effectif et stocks */
+const EFFECTIF_BASE = 8,
+  EFFECTIF_PAR_COLONIE = 3,
+  EFFECTIF_PAR_PALIER_LOGI = 4, // tous les 2 niveaux de logistique
+  EFFECTIF_BONUS_RIVAUX_MAX = 6, // +1 par niveau de campagne
+  STOCK_BASE = 350,
+  STOCK_PAR_COLONIE = 90,
+  STOCK_CREDITS_BASE = 300,
+  STOCK_CREDITS_PAR_COLONIE = 60;
+/* production d'unités */
+const COLONIES_POUR_CHANTIER_BONUS = 6, // au-delà, un chantier actif de plus
+  METAL_PAR_CYCLE_DE_CHANTIER = 8, // délai de construction = coût en métal / 8
+  POIDS_CROISSANCE = { exp: 2, ass: 3, gar: 3, bld: 2, ext: 4 }; // croissance automatique des cibles
+/* extraction, gisements et marché */
+const EXTRACTION_CADENCE = 5,
+  EXTRACTION_PAR_NIVEAU = 0.2, // par niveau de recherche Extraction, extracteurs et stations
+  EXTRACTION_PART_FIXE = 0.3, // cadence = part fixe + part proportionnelle à la réserve
+  EXTRACTION_PART_RESERVE = 0.7,
+  PRIX_MARCHE = 1.3, // crédits par unité vendue au marché libre
+  GISEMENT_RICHE = 750, // réserve à partir de laquelle une découverte est signalée
+  DELAI_GISEMENT = 80, // cycles entre deux décisions de gisement, et durée de la priorité
+  EPAVE_GAIN_RIVAL = 50; // crédits qu'un rival tire d'une épave
+/* diplomatie */
+const BONUS_DIPLOMATE = 15;
 const RES = ['metal', 'energie', 'cristaux', 'credits'];
 const RL = { metal: 'Métal', energie: 'Énergie', cristaux: 'Cristaux', credits: 'Crédits' };
 const RC = {
@@ -678,80 +705,91 @@ function nearest(from, ids) {
 const depots = e => own(e).map(s => s.id);
 
 /* production */
+function finishBuilds(e) {
+  e.build = e.build.filter(order => {
+    order.w--;
+    if (order.w > 0) return true;
+    const sys = G.sys[order.loc];
+    if (sys && sys.owner === e.id) {
+      spawn(e, order.t, order.loc);
+      const stat = sx(e);
+      stat.un[order.t] = (stat.un[order.t] || 0) + 1;
+    }
+    return false;
+  });
+}
+const quotaTotal = e => TYPES.reduce((sum, type) => sum + (e.quotas[type] || 0), 0);
+/* croissance automatique de la Ligue : toutes les cibles atteintes sous le plafond, le type le plus en retrait monte */
+function growQuotas(e, count) {
+  if (e.id !== 0 || e.autoQ === false) return;
+  const total = quotaTotal(e);
+  if (count < total || total >= maxUnits(e)) return;
+  let chosen = null,
+    lowest = 1e9;
+  for (const type of TYPES) {
+    if (!e.quotas[type]) continue;
+    const weighted = e.quotas[type] / POIDS_CROISSANCE[type];
+    if (weighted < lowest) {
+      lowest = weighted;
+      chosen = type;
+    }
+  }
+  if (!chosen) return;
+  e.quotas[chosen]++;
+  log(
+    'col',
+    'Effectif cible relevé : ' +
+      UT[chosen].np.toLowerCase() +
+      ' ' +
+      e.quotas[chosen] +
+      ' (croissance automatique).',
+    [0],
+  );
+}
+/* type le plus en retard sur sa cible, chantiers en cours compris */
+function nextUnitType(e) {
+  let chosen = null,
+    lowest = 1e9;
+  for (const type of TYPES) {
+    const quota = e.quotas[type] || 0;
+    if (!quota) continue;
+    const count = units(e, type).length + e.build.filter(order => order.t === type).length;
+    if (count >= quota) continue;
+    const ratio = count / quota;
+    if (ratio < lowest) {
+      lowest = ratio;
+      chosen = type;
+    }
+  }
+  return chosen;
+}
+const yardSlots = (e, yards) =>
+  Math.min(
+    yards.length,
+    1 + Math.floor(e.tech.logi / 2) + (own(e).length > COLONIES_POUR_CHANTIER_BONUS ? 1 : 0),
+  );
 function production(e) {
   if (e.p === 'pirate') return;
   const yards = own(e).filter(s => s.bld.chantier),
-    slots = Math.min(yards.length, 1 + Math.floor(e.tech.logi / 2) + (own(e).length > 6 ? 1 : 0));
-  e.build = e.build.filter(b => {
-    b.w--;
-    if (b.w <= 0) {
-      const s = G.sys[b.loc];
-      if (s && s.owner === e.id) {
-        spawn(e, b.t, b.loc);
-        const X = sx(e);
-        X.un[b.t] = (X.un[b.t] || 0) + 1;
-      }
-      return false;
-    }
-    return true;
-  });
+    slots = yardSlots(e, yards);
+  finishBuilds(e);
   if (e.build.length >= slots) return;
-  const all = units(e).length + e.build.length;
-  if (e.id === 0 && e.autoQ !== false) {
-    const tot = TYPES.reduce((a, t) => a + (e.quotas[t] || 0), 0);
-    if (all >= tot && tot < maxUnits(e)) {
-      const W = { exp: 2, ass: 3, gar: 3, bld: 2, ext: 4 };
-      let bt = null,
-        bv = 1e9;
-      for (const t of TYPES) {
-        if (!e.quotas[t]) continue;
-        const v = e.quotas[t] / W[t];
-        if (v < bv) {
-          bv = v;
-          bt = t;
-        }
-      }
-      if (bt) {
-        e.quotas[bt]++;
-        log(
-          'col',
-          'Effectif cible relevé : ' +
-            UT[bt].np.toLowerCase() +
-            ' ' +
-            e.quotas[bt] +
-            ' (croissance automatique).',
-          [0],
-        );
-      }
-    }
-  }
-  if (all >= maxUnits(e)) {
-    if (TYPES.reduce((a, t) => a + (e.quotas[t] || 0), 0) > maxUnits(e))
-      rep(e, 'prod', false, 'effectif maximum atteint (' + maxUnits(e) + ')');
+  const count = units(e).length + e.build.length;
+  growQuotas(e, count);
+  if (count >= maxUnits(e)) {
+    if (quotaTotal(e) > maxUnits(e)) rep(e, 'prod', false, 'effectif maximum atteint (' + maxUnits(e) + ')');
     return;
   }
-  let best = null,
-    bs = 1e9;
-  for (const t of TYPES) {
-    const q = e.quotas[t] || 0;
-    if (!q) continue;
-    const c = units(e, t).length + e.build.filter(b => b.t === t).length;
-    if (c >= q) continue;
-    const r = c / q;
-    if (r < bs) {
-      bs = r;
-      best = t;
-    }
-  }
-  if (!best) return;
-  const w = pay(e, UT[best].cost);
-  if (w) {
-    rep(e, 'prod', false, UT[best].n + ' en attente : ' + w);
+  const type = nextUnitType(e);
+  if (!type) return;
+  const lack = pay(e, UT[type].cost);
+  if (lack) {
+    rep(e, 'prod', false, UT[type].n + ' en attente : ' + lack);
     return;
   }
-  const y = yards[e.build.length % yards.length];
-  e.build.push({ t: best, loc: y.id, w: Math.round(UT[best].cost.metal / 8) });
-  rep(e, 'prod', true, UT[best].n + ' mis en chantier à ' + y.n);
+  const yard = yards[e.build.length % yards.length];
+  e.build.push({ t: type, loc: yard.id, w: Math.round(UT[type].cost.metal / METAL_PAR_CYCLE_DE_CHANTIER) });
+  rep(e, 'prod', true, UT[type].n + ' mis en chantier à ' + yard.n);
 }
 
 /* comportements */
@@ -762,107 +800,119 @@ function goHome(u, e, why) {
   u.state = 'retour';
   u.m = { k: 'retour', why };
 }
+/* verse les observations embarquées dans le renseignement de l'empire ; renvoie le nombre de systèmes mis à jour */
+function mergeReports(u, e) {
+  let updated = 0;
+  for (const obs of u.pend) {
+    const current = e.intel[obs.id];
+    if (!current || current.seen < obs.seen) {
+      e.intel[obs.id] = obs;
+      updated++;
+    }
+  }
+  return updated;
+}
+function logReport(u, updated, discoveries) {
+  log(
+    'int',
+    "Rapport d'un explorateur " +
+      EQ[u.eq].toLowerCase() +
+      ' : ' +
+      updated +
+      ' système' +
+      (updated > 1 ? 's' : '') +
+      ' mis à jour' +
+      (discoveries ? ', dont ' + discoveries + ' découverte' + (discoveries > 1 ? 's' : '') : '') +
+      '.',
+    [0],
+  );
+}
+const isRichSite = site => SITES[site.t].r && site.amt >= GISEMENT_RICHE;
+function richSiteDecision(u, e) {
+  if ((e.cd.gis || 0) > G.tick) return;
+  const rich = u.pend.find(obs => obs.disc && obs.sites.some(isRichSite));
+  if (!rich) return;
+  const site = rich.sites.find(isRichSite);
+  addDec('gisement', { s: rich.id, r: SITES[site.t].r, amt: site.amt });
+  e.cd.gis = G.tick + DELAI_GISEMENT;
+}
 function upload(u, e) {
   if (!u.pend.length) return;
-  let n = 0;
-  for (const o of u.pend) {
-    const cur = e.intel[o.id];
-    if (!cur || cur.seen < o.seen) {
-      e.intel[o.id] = o;
-      n++;
-    }
+  const updated = mergeReports(u, e),
+    discoveries = u.pend.filter(obs => obs.disc).length,
+    player = e.id === 0;
+  if (updated) {
+    const stat = sx(e);
+    stat.reports++;
+    stat.disc += discoveries;
   }
-  const disc = u.pend.filter(o => o.disc).length;
-  if (n) {
-    const X = sx(e);
-    X.reports++;
-    X.disc += disc;
-  }
-  if (e.id === 0 && (disc || n > 2))
-    log(
-      'int',
-      "Rapport d'un explorateur " +
-        EQ[u.eq].toLowerCase() +
-        ' : ' +
-        n +
-        ' système' +
-        (n > 1 ? 's' : '') +
-        ' mis à jour' +
-        (disc ? ', dont ' + disc + ' découverte' + (disc > 1 ? 's' : '') : '') +
-        '.',
-      [0],
-    );
-  if (e.id === 0 && (e.cd.gis || 0) <= G.tick) {
-    const rich = u.pend.find(o => o.disc && o.sites.some(x => SITES[x.t].r && x.amt >= 750));
-    if (rich) {
-      const st = rich.sites.find(x => SITES[x.t].r && x.amt >= 750);
-      addDec('gisement', { s: rich.id, r: SITES[st.t].r, amt: st.amt });
-      e.cd.gis = G.tick + 80;
-    }
-  }
-  for (const o of u.pend) {
-    if (o.epa && e.id === 0) addDec('epave', { s: o.id });
-    if (o.ano && e.id === 0) addDec('anomalie', { s: o.id });
-    if (o.epa && e.id !== 0) {
-      gain(e, 'credits', 'evenements', 50);
-    }
+  if (player && (discoveries || updated > 2)) logReport(u, updated, discoveries);
+  if (player) richSiteDecision(u, e);
+  for (const obs of u.pend) {
+    if (obs.epa && player) addDec('epave', { s: obs.id });
+    if (obs.ano && player) addDec('anomalie', { s: obs.id });
+    if (obs.epa && !player) gain(e, 'credits', 'evenements', EPAVE_GAIN_RIVAL);
   }
   u.pend = [];
   u.found = 0;
 }
+/* épave à fouiller, anomalie à étudier (scientifique seulement) : notées une seule fois par système */
+function markFinds(u, s, obs) {
+  if (u.eq === 'sci' && s.sites.some(x => x.t === 'ano') && !s.studied) {
+    s.studied = true;
+    obs.ano = 1;
+  }
+  if (s.sites.some(x => x.t === 'epa') && !s.looted) {
+    s.looted = true;
+    obs.epa = 1;
+  }
+}
+const foreignOwner = (e, s) => s.owner !== null && s.owner !== e.id && G.emp[s.owner].p !== 'pirate';
+/* premier passage d'un diplomate chez un empire : la relation monte */
+function diplomatContact(e, s) {
+  if (!foreignOwner(e, s) || (e.dcont || {})[s.owner]) return;
+  e.dcont = e.dcont || {};
+  e.dcont[s.owner] = 1;
+  const other = G.emp[s.owner];
+  other.rel[e.id] = e.rel[other.id] = clamp(e.rel[other.id] + BONUS_DIPLOMATE, -100, 100);
+  if (e.id === 0)
+    log('dip', 'Un diplomate établit des relations cordiales avec ' + other.n + ' (relation +15).', [
+      0,
+      other.id,
+    ]);
+}
+/* le cartographe relève aussi les systèmes voisins encore inconnus */
+function cartographerScan(u, e, inNet) {
+  for (const a of G.adj[u.loc]) {
+    if (known(e, a) || u.pend.some(x => x.id === a)) continue;
+    const obs = { ...snap(G.sys[a]), seen: G.tick, id: a, disc: true };
+    if (inNet) e.intel[a] = obs;
+    else {
+      u.pend.push(obs);
+      u.found++;
+    }
+  }
+}
+const armedEnemyHere = (u, e) =>
+  G.units.some(x => !x.dead && x.loc === u.loc && UT[x.t].atk > 0 && hostile(e.id, x.emp));
 function exploreAt(u, e) {
   const s = G.sys[u.loc],
     inNet = network(e).has(u.loc),
     was = known(e, u.loc);
-  const o = { ...snap(s), seen: G.tick, id: s.id, disc: !was };
-  if (u.eq === 'sci' && s.sites.some(x => x.t === 'ano') && !s.studied) {
-    s.studied = true;
-    o.ano = 1;
-  }
-  if (s.sites.some(x => x.t === 'epa') && !s.looted) {
-    s.looted = true;
-    o.epa = 1;
-  }
-  if (
-    u.eq === 'diplo' &&
-    s.owner !== null &&
-    s.owner !== e.id &&
-    G.emp[s.owner].p !== 'pirate' &&
-    !(e.dcont || {})[s.owner]
-  ) {
-    e.dcont = e.dcont || {};
-    e.dcont[s.owner] = 1;
-    const oe = G.emp[s.owner];
-    oe.rel[e.id] = e.rel[oe.id] = clamp(e.rel[oe.id] + 15, -100, 100);
-    if (e.id === 0)
-      log('dip', 'Un diplomate établit des relations cordiales avec ' + oe.n + ' (relation +15).', [
-        0,
-        oe.id,
-      ]);
-  }
+  const obs = { ...snap(s), seen: G.tick, id: s.id, disc: !was };
+  markFinds(u, s, obs);
+  if (u.eq === 'diplo') diplomatContact(e, s);
   if (inNet) {
-    e.intel[s.id] = { ...o };
+    e.intel[s.id] = { ...obs };
     upload(u, e);
   } else {
     u.pend = u.pend.filter(x => x.id !== s.id);
-    u.pend.push(o);
+    u.pend.push(obs);
     if (!was) u.found++;
   }
-  if (
-    e.prof.exp.hostile !== 'engager' &&
-    G.units.some(x => !x.dead && x.loc === u.loc && UT[x.t].atk > 0 && hostile(e.id, x.emp))
-  )
+  if (e.prof.exp.hostile !== 'engager' && armedEnemyHere(u, e))
     u.found = Math.max(u.found, e.prof.exp.retour);
-  if (u.eq === 'carto')
-    for (const a of G.adj[u.loc])
-      if (!known(e, a) && !u.pend.some(x => x.id === a)) {
-        const oo = { ...snap(G.sys[a]), seen: G.tick, id: a, disc: true };
-        if (inNet) e.intel[a] = oo;
-        else {
-          u.pend.push(oo);
-          u.found++;
-        }
-      }
+  if (u.eq === 'carto') cartographerScan(u, e, inNet);
 }
 /* explorateur : trois recherches de cible successives, de la plus utile à la moins utile */
 function bestSystem(scoreOf) {
@@ -962,89 +1012,91 @@ function wantRes(e) {
     (a, b) => e.res[a] / stockCap(e, a) / RWT[a] - e.res[b] / stockCap(e, b) / RWT[b],
   );
 }
-function aiExt(u, e) {
-  const P = e.prof.ext,
-    cap = extCap(e);
-  if (u.m && (u.m.k === 'retour' || u.m.k === 'vente')) {
-    if (!u.path.length) {
-      const s = G.sys[u.loc];
-      if (u.m.k === 'vente' && s.sites.some(x => x.t === 'mar')) {
-        const g = Math.round(u.cargo * 1.3);
-        gain(e, 'credits', 'marche', g);
-        e.stats.deliv.credits += g;
-        u.cargo = 0;
-      } else if (s.owner === e.id) {
-        gain(e, u.cr, 'extraction', u.cargo);
-        e.stats.deliv[u.cr] += u.cargo;
-        {
-          const X = sx(e);
-          X.trips++;
-          if (u.cargo > X.best) X.best = u.cargo;
-        }
-        (e.stats.fills = e.stats.fills || []).push(u.cargo / extCap(e));
-        if (e.stats.fills.length > 40) e.stats.fills.shift();
-        u.cargo = 0;
-      }
-      u.m = null;
-      u.state = 'idle';
-    } else return;
+/* arrivée d'un convoi : vente au marché ou livraison au dépôt */
+function extUnload(u, e) {
+  const s = G.sys[u.loc];
+  if (u.m.k === 'vente' && s.sites.some(x => x.t === 'mar')) {
+    const price = Math.round(u.cargo * PRIX_MARCHE);
+    gain(e, 'credits', 'marche', price);
+    e.stats.deliv.credits += price;
+    u.cargo = 0;
+  } else if (s.owner === e.id) {
+    gain(e, u.cr, 'extraction', u.cargo);
+    e.stats.deliv[u.cr] += u.cargo;
+    const stat = sx(e);
+    stat.trips++;
+    if (u.cargo > stat.best) stat.best = u.cargo;
+    (e.stats.fills = e.stats.fills || []).push(u.cargo / extCap(e));
+    if (e.stats.fills.length > 40) e.stats.fills.shift();
+    u.cargo = 0;
   }
-  const here = G.sys[u.loc];
-  if (u.m && u.m.k === 'mine' && !u.path.length) {
-    if (P.menace === 'fuir' && enemiesHere(u)) {
-      goHome(u, e, 'menace');
-      if (e.id === 0) rep(e, 'ext', false, 'convoi rappelé, menace à ' + here.n);
-      return;
-    }
-    const site = here.sites.find(x => SITES[x.t].r === u.cr);
-    const rate = 5 * (1 + 0.2 * e.tech.extr) * (site ? 0.3 + (0.7 * site.amt) / site.max : 1);
-    if (site && site.amt > 0) {
-      const q = Math.min(rate, site.amt, cap - u.cargo);
-      site.amt -= q;
-      u.cargo += q;
-    }
-    if (u.cargo >= (cap * P.fill) / 100 || !site || site.amt < 1) {
-      if (P.vente && u.cr !== 'credits') {
-        const mk = G.sys
-            .filter(
-              s => known(e, s.id) && e.intel[s.id].sites.some(x => x.t === 'mar') && threatAt(e, s.id) === 0,
-            )
-            .map(s => s.id),
-          dp = depots(e),
-          m = nearest(u.loc, mk),
-          d = nearest(u.loc, dp);
-        if (m != null && hops(u.loc, m) < hops(u.loc, d)) {
-          sendTo(u, m);
-          u.m = { k: 'vente' };
-          u.state = 'retour';
-          return;
-        }
-      }
-      goHome(u, e, 'plein');
-    }
+  u.m = null;
+  u.state = 'idle';
+}
+/* part vendre au marché libre s'il est connu, sûr et plus proche que le dépôt */
+function extSellAtMarket(u, e) {
+  const markets = G.sys
+      .filter(s => known(e, s.id) && e.intel[s.id].sites.some(x => x.t === 'mar') && threatAt(e, s.id) === 0)
+      .map(s => s.id),
+    market = nearest(u.loc, markets),
+    depot = nearest(u.loc, depots(e));
+  if (market == null || hops(u.loc, market) >= hops(u.loc, depot)) return false;
+  sendTo(u, market);
+  u.m = { k: 'vente' };
+  u.state = 'retour';
+  return true;
+}
+const extRate = (e, site) =>
+  EXTRACTION_CADENCE *
+  (1 + EXTRACTION_PAR_NIVEAU * e.tech.extr) *
+  (site ? EXTRACTION_PART_FIXE + (EXTRACTION_PART_RESERVE * site.amt) / site.max : 1);
+/* un cycle sur le gisement : fuite, extraction, puis départ quand la soute est assez pleine */
+function extMine(u, e, P) {
+  const here = G.sys[u.loc],
+    cap = extCap(e);
+  if (P.menace === 'fuir' && enemiesHere(u)) {
+    goHome(u, e, 'menace');
+    if (e.id === 0) rep(e, 'ext', false, 'convoi rappelé, menace à ' + here.n);
     return;
   }
-  if (u.m && u.m.k === 'mine') return;
-  const order = P.res === 'auto' ? wantRes(e) : [P.res],
-    td = terrD(e);
+  const site = here.sites.find(x => SITES[x.t].r === u.cr);
+  const rate = extRate(e, site);
+  if (site && site.amt > 0) {
+    const taken = Math.min(rate, site.amt, cap - u.cargo);
+    site.amt -= taken;
+    u.cargo += taken;
+  }
+  if (u.cargo < (cap * P.fill) / 100 && site && site.amt >= 1) return;
+  if (P.vente && u.cr !== 'credits' && extSellAtMarket(u, e)) return;
+  goHome(u, e, 'plein');
+}
+/* meilleur gisement connu d'une ressource, dans le rayon fixé par la doctrine */
+function bestSite(u, e, P, res) {
+  const td = terrD(e);
   let best = null,
-    bs = -1e9,
+    bestScore = -1e9;
+  for (const id in e.intel) {
+    if (td[id] > P.dist) continue;
+    const sc = siteScore(e, P, +id, null, res, u.loc);
+    if (sc != null && sc > bestScore) {
+      bestScore = sc;
+      best = +id;
+    }
+  }
+  return best;
+}
+function extAssign(u, e, P) {
+  const order = P.res === 'auto' ? wantRes(e) : [P.res];
+  let target = null,
     res = order[0];
   for (const r of order) {
-    for (const id in e.intel) {
-      if (td[id] > P.dist) continue;
-      const sc = siteScore(e, P, +id, null, r, u.loc);
-      if (sc != null && sc > bs) {
-        bs = sc;
-        best = +id;
-      }
-    }
-    if (best != null) {
+    target = bestSite(u, e, P, r);
+    if (target != null) {
       res = r;
       break;
     }
   }
-  if (best == null) {
+  if (target == null) {
     if (e.id === 0)
       rep(
         e,
@@ -1059,9 +1111,21 @@ function aiExt(u, e) {
     return;
   }
   u.cr = res;
-  sendTo(u, best);
-  u.m = { k: 'mine', to: best };
+  sendTo(u, target);
+  u.m = { k: 'mine', to: target };
   u.state = 'mission';
+}
+function aiExt(u, e) {
+  const P = e.prof.ext;
+  if (u.m && (u.m.k === 'retour' || u.m.k === 'vente')) {
+    if (u.path.length) return;
+    extUnload(u, e);
+  }
+  if (u.m && u.m.k === 'mine') {
+    if (!u.path.length) extMine(u, e, P);
+    return;
+  }
+  extAssign(u, e, P);
 }
 function enemiesHere(u) {
   return G.units.some(x => !x.dead && x.loc === u.loc && UT[x.t].atk > 0 && hostile(u.emp, x.emp));
