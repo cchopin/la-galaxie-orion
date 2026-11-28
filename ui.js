@@ -277,6 +277,70 @@ const meter = (v, c) =>
   '<span class="meter"><i style="width:' + clamp(v, 0, 1) * 100 + '%;background:' + c + '"></i></span>';
 const ecol = e => rgb(e.col);
 
+/* ---------- assistants HTML ---------- */
+/* en-tête de colonne : 'Titre', '>Titre aligné à droite', ou une balise <th> complète */
+const th = h =>
+  h[0] === '<' ? h : h[0] === '>' ? '<th class="r">' + h.slice(1) + '</th>' : '<th>' + h + '</th>';
+/* tableau défilant, empilé en fiches sous 600 px ; rows est une liste de lignes déjà construites */
+const table = (heads, rows) =>
+  '<div class="scroll"><table class="stack"><thead><tr>' +
+  heads.map(th).join('') +
+  '</tr></thead><tbody>' +
+  rows.join('') +
+  '</tbody></table></div>';
+/* ligne de tableau : chaque cellule est un contenu, ou [contenu, classe] ; attrs s'ajoute à la balise <tr> */
+const tr = (cells, attrs = '') =>
+  '<tr' +
+  attrs +
+  '>' +
+  cells
+    .map(c => (Array.isArray(c) ? '<td class="' + c[1] + '">' + c[0] + '</td>' : '<td>' + c + '</td>'))
+    .join('') +
+  '</tr>';
+/* tuiles chiffrées : liste de [libellé, valeur] */
+const mini = pairs =>
+  '<div class="mini">' +
+  pairs.map(([label, value]) => '<div><span>' + label + '</span><b>' + value + '</b></div>').join('') +
+  '</div>';
+/* boutons segmentés : options [valeur, libellé], attribut data-<attr>, valeur active */
+const segments = (attr, options, current, cls = 'seg sm2', tag = 'div') =>
+  '<' +
+  tag +
+  ' class="' +
+  cls +
+  '">' +
+  options
+    .map(
+      ([value, label]) =>
+        '<button data-' +
+        attr +
+        '="' +
+        value +
+        '" class="' +
+        (String(current) === String(value) ? 'on' : '') +
+        '">' +
+        label +
+        '</button>',
+    )
+    .join('') +
+  '</' +
+  tag +
+  '>';
+/* compteur à deux boutons : attributs du bouton moins, du bouton plus, valeur affichée */
+const stepper = (minus, plus, value) =>
+  '<span class="stp"><button ' +
+  minus +
+  ' aria-label="Moins">−</button><output>' +
+  value +
+  '</output><button ' +
+  plus +
+  ' aria-label="Plus">+</button></span>';
+/* coût lisible : « 40 métal, 10 énergie » */
+const costText = cost =>
+  Object.entries(cost)
+    .map(([k, v]) => v + ' ' + RL[k].toLowerCase())
+    .join(', ');
+
 /* séries */
 const ST = () => G.stat;
 function win(n) {
@@ -390,28 +454,34 @@ function lineChart(series, h = 200, unit = '') {
 const fmtK = n => (n >= 1000 ? dec1(n / 1000) + ' k' : n >= 10 ? fmt(n) : dec1(n));
 
 /* indicateurs clés */
-function kpiData() {
+/* contexte commun aux indicateurs : fenêtre de 50 cycles et séries */
+function kpiContext() {
   const p = P(),
-    s = ST(),
     [a, b] = win(25),
-    N = G.sys.length,
+    span = a && b && b.t > a.t ? b.t - a.t : 0;
+  return {
+    p,
+    series: ST(),
+    last: b,
+    delivered: span ? RES.reduce((x, r) => x + b.deliv[r] - a.deliv[r], 0) / span : 0,
+    lost: span ? (b.lost - a.lost) / span : 0,
+  };
+}
+function kpiEconomy({ p, series, delivered, lost }) {
+  const N = G.sys.length,
     fills = p.stats.fills || [];
-  const dl = a && b && b.t > a.t ? RES.reduce((x, r) => x + b.deliv[r] - a.deliv[r], 0) / (b.t - a.t) : 0,
-    ls = a && b && b.t > a.t ? (b.lost - a.lost) / (b.t - a.t) : 0;
-  const L = majors().sort((x, y) => score(y) - score(x)),
-    rk = L.indexOf(p) + 1;
   return [
     {
       l: 'Systèmes contrôlés',
       v: own(p).length + ' / ' + N,
-      s: 'Domination à ' + Math.ceil(N * 0.6),
-      sp: s.map(x => x.score[0] || 0),
+      s: 'Domination à ' + Math.ceil(N * PART_DOMINATION),
+      sp: series.map(x => x.score[0] || 0),
       c: '#50beff',
       d: null,
     },
     {
       l: 'Livraisons',
-      v: dec1(dl) + ' /cycle',
+      v: dec1(delivered) + ' /cycle',
       s: 'Moyenne sur 50 cycles',
       sp: rateSeries('all'),
       c: '#7fd1a0',
@@ -425,43 +495,52 @@ function kpiData() {
     },
     {
       l: 'Pertes logistiques',
-      v: dec1(ls) + ' /cycle',
+      v: dec1(lost) + ' /cycle',
       s: p.stats.lostU + ' unités perdues au total',
       sp: rateSeries('lost'),
       c: '#f06a5d',
-      bad: ls > 0.5,
+      bad: lost > 0.5,
     },
+  ];
+}
+function kpiForces({ p, series, last }) {
+  const ranking = majors().sort((x, y) => score(y) - score(x));
+  return [
     {
       l: 'Disponibilité de la flotte',
-      v: b ? pct(b.avail) : '-',
+      v: last ? pct(last.avail) : '-',
       s: 'Unités armées opérationnelles',
-      sp: s.map(x => x.avail),
+      sp: series.map(x => x.avail),
       c: '#5b8def',
-      bad: b && b.avail < 0.6,
+      bad: last && last.avail < 0.6,
     },
     {
       l: "Fraîcheur de l'information",
-      v: b ? fmt(b.fresh) + ' cycles' : '-',
-      s: (b ? b.known : 0) + ' systèmes connus',
-      sp: s.map(x => x.fresh),
+      v: last ? fmt(last.fresh) + ' cycles' : '-',
+      s: (last ? last.known : 0) + ' systèmes connus',
+      sp: series.map(x => x.fresh),
       c: '#78d2be',
-      bad: b && b.fresh > 45,
+      bad: last && last.fresh > 45,
     },
     {
       l: 'Effectif',
       v: units(p).length + ' / ' + maxUnits(p),
       s: p.build.length + ' en chantier',
-      sp: s.map(x => x.units),
+      sp: series.map(x => x.units),
       c: '#9aa0b0',
     },
     {
       l: 'Classement',
-      v: '#' + rk + ' sur ' + L.length,
+      v: '#' + (ranking.indexOf(p) + 1) + ' sur ' + ranking.length,
       s: 'Score ' + fmt(score(p)),
-      sp: s.map(x => x.score[0] || 0),
+      sp: series.map(x => x.score[0] || 0),
       c: '#c08aff',
     },
   ];
+}
+function kpiData() {
+  const ctx = kpiContext();
+  return [...kpiEconomy(ctx), ...kpiForces(ctx)];
 }
 function kpis() {
   return (
@@ -492,31 +571,29 @@ function fix(label, fn) {
   FIX.push(fn);
   return { l: label, i: FIX.length - 1 };
 }
-function alerts() {
-  const p = P(),
-    A = [],
-    seen = new Set(),
-    F = p.prof;
-  FIX = [];
-  const old = G.stat[G.stat.length - 26],
-    cur = G.stat[G.stat.length - 1];
-  if (old && cur && old.pow > 15 && cur.pow < old.pow * 0.6)
-    A.push([
-      'ko',
-      'Effondrement militaire',
-      'La puissance armée a chuté de ' +
-        Math.round((1 - cur.pow / old.pow) * 100) +
-        ' % en 50 cycles. Chercher la paix et renforcer la défense.',
-      fix('Proposer la paix et passer les tourelles en priorité', () => {
-        p.dip.peace = 'toujours';
-        p.prof.bld.focus = 'tourelle';
-      }),
-    ]);
+/* chaque règle ajoute à A une alerte [gravité, titre, détail, correction proposée ou null] */
+const powerCollapsed = (old, cur) => old && cur && old.pow > 15 && cur.pow < old.pow * 0.6;
+function alertCollapse(p, A, old, cur) {
+  if (!powerCollapsed(old, cur)) return;
+  A.push([
+    'ko',
+    'Effondrement militaire',
+    'La puissance armée a chuté de ' +
+      Math.round((1 - cur.pow / old.pow) * 100) +
+      ' % en 50 cycles. Chercher la paix et renforcer la défense.',
+    fix('Proposer la paix et passer les tourelles en priorité', () => {
+      p.dip.peace = 'toujours';
+      p.prof.bld.focus = 'tourelle';
+    }),
+  ]);
+}
+/* un rival connu approche d'une victoire : porte stellaire d'abord, sinon domination */
+function alertRivals(p, A) {
+  const N = G.sys.length;
   for (const o of majors()) {
-    if (o.id === 0) continue;
-    const n = own(o).length,
-      N = G.sys.length;
-    if (o.gate.ph >= 3 && p.contact[o.id])
+    if (o.id === 0 || !p.contact[o.id]) continue;
+    const n = own(o).length;
+    if (o.gate.ph >= 3)
       A.push([
         'ko',
         o.n + ' approche de la victoire',
@@ -531,88 +608,105 @@ function alerts() {
             })
           : null,
       ]);
-    else if (n >= Math.ceil(N * 0.45) && p.contact[o.id])
+    else if (n >= Math.ceil(N * 0.45))
       A.push([
         'ko',
         o.n + ' approche de la domination',
-        n + ' systèmes sur les ' + Math.ceil(N * 0.6) + ' nécessaires.',
+        n + ' systèmes sur les ' + Math.ceil(N * PART_DOMINATION) + ' nécessaires.',
         null,
       ]);
   }
-  if (old && cur && cur.cols < old.cols)
-    A.push([
-      'ko',
-      'Colonie perdue',
-      'La Ligue est passée de ' + old.cols + ' à ' + cur.cols + ' systèmes.',
-      null,
-    ]);
-  for (const s of own(p)) {
-    const t = G.adj[s.id].some(a => threatAt(p, a) > 0 && age(p, a) < 5) || threatAt(p, s.id) > 0;
-    if (t) {
-      A.push([
-        'ko',
-        'Menace sur ' + s.n,
-        'Présence hostile au contact de la colonie.',
-        p.quotas.gar < 10
-          ? fix("Ajouter 2 gardes à l'effectif cible", () => {
-              p.quotas.gar += 2;
+}
+/* première colonie au contact d'une présence hostile */
+function alertThreat(p, A) {
+  const threatened = own(p).find(
+    s => G.adj[s.id].some(a => threatAt(p, a) > 0 && age(p, a) < 5) || threatAt(p, s.id) > 0,
+  );
+  if (!threatened) return;
+  A.push([
+    'ko',
+    'Menace sur ' + threatened.n,
+    'Présence hostile au contact de la colonie.',
+    p.quotas.gar < 10
+      ? fix("Ajouter 2 gardes à l'effectif cible", () => {
+          p.quotas.gar += 2;
+        })
+      : null,
+  ]);
+}
+/* blocages du journal des ordres : [motif du message, explication, correction selon l'état] */
+const BLOCKERS = [
+  [
+    /gisement/,
+    'Les extracteurs ne trouvent pas de gisement assez sûr.',
+    (p, F) =>
+      F.ext.dist < 8
+        ? fix('Porter la distance des extracteurs à ' + Math.min(8, F.ext.dist + 2) + ' sauts', () => {
+            F.ext.dist = Math.min(8, F.ext.dist + 2);
+          })
+        : F.ext.menace === 'fuir'
+          ? fix('Laisser les extracteurs travailler malgré la menace', () => {
+              F.ext.menace = 'continuer';
             })
           : null,
-      ]);
-      break;
-    }
-  }
+  ],
+  [
+    /convoi rappelé/,
+    "Les convois rentrent dès qu'une menace apparaît.",
+    (p, F) =>
+      F.gar.escorte < 80
+        ? fix('Affecter 70 % des gardes aux escortes', () => {
+            F.gar.escorte = 70;
+            F.gar.escorter = 'ext';
+          })
+        : null,
+  ],
+  [
+    /métal/,
+    'Le métal manque pour suivre les effectifs et les constructions.',
+    p =>
+      fix("Ajouter 2 extracteurs à l'effectif cible", () => {
+        p.quotas.ext += 2;
+      }),
+  ],
+  [
+    /énergie/,
+    'Viser les géantes gazeuses.',
+    (p, F) =>
+      fix("Orienter les extracteurs vers l'énergie", () => {
+        F.ext.res = 'energie';
+      }),
+  ],
+  [
+    /effectif/,
+    'Le plafond augmente avec les colonies et la Logistique.',
+    p =>
+      fix('Orienter la recherche vers la Logistique', () => {
+        p.focus = 'logi';
+      }),
+  ],
+  [
+    /cible/,
+    'Aucune cible observée récemment.',
+    (p, F) =>
+      fix("Envoyer les explorateurs observer l'ennemi", () => {
+        F.exp.hostile = 'engager';
+      }),
+  ],
+];
+function alertBlockers(p, A) {
+  const seen = new Set();
   for (const r of p.rep) {
     if (r.ok || G.tick - r.t > 10 || seen.has(r.cat + r.m)) continue;
     seen.add(r.cat + r.m);
-    const m = r.m;
-    let fx = null,
-      h = '';
-    if (/gisement/.test(m)) {
-      h = 'Les extracteurs ne trouvent pas de gisement assez sûr.';
-      fx =
-        F.ext.dist < 8
-          ? fix('Porter la distance des extracteurs à ' + Math.min(8, F.ext.dist + 2) + ' sauts', () => {
-              F.ext.dist = Math.min(8, F.ext.dist + 2);
-            })
-          : F.ext.menace === 'fuir'
-            ? fix('Laisser les extracteurs travailler malgré la menace', () => {
-                F.ext.menace = 'continuer';
-              })
-            : null;
-    } else if (/convoi rappelé/.test(m)) {
-      h = "Les convois rentrent dès qu'une menace apparaît.";
-      fx =
-        F.gar.escorte < 80
-          ? fix('Affecter 70 % des gardes aux escortes', () => {
-              F.gar.escorte = 70;
-              F.gar.escorter = 'ext';
-            })
-          : null;
-    } else if (/métal/.test(m)) {
-      h = 'Le métal manque pour suivre les effectifs et les constructions.';
-      fx = fix("Ajouter 2 extracteurs à l'effectif cible", () => {
-        p.quotas.ext += 2;
-      });
-    } else if (/énergie/.test(m)) {
-      h = 'Viser les géantes gazeuses.';
-      fx = fix("Orienter les extracteurs vers l'énergie", () => {
-        F.ext.res = 'energie';
-      });
-    } else if (/effectif/.test(m)) {
-      h = 'Le plafond augmente avec les colonies et la Logistique.';
-      fx = fix('Orienter la recherche vers la Logistique', () => {
-        p.focus = 'logi';
-      });
-    } else if (/cible/.test(m)) {
-      h = 'Aucune cible observée récemment.';
-      fx = fix("Envoyer les explorateurs observer l'ennemi", () => {
-        F.exp.hostile = 'engager';
-      });
-    } else h = hint(r);
-    A.push(['warn', CATN[r.cat] + ' : ' + m.charAt(0).toUpperCase() + m.slice(1), h, fx]);
+    const rule = BLOCKERS.find(([motif]) => motif.test(r.m)),
+      title = CATN[r.cat] + ' : ' + r.m.charAt(0).toUpperCase() + r.m.slice(1);
+    A.push(['warn', title, rule ? rule[1] : hint(r), rule ? rule[2](p, p.prof) : null]);
     if (A.length > 7) break;
   }
+}
+function alertStocks(p, A) {
+  const F = p.prof;
   if ((p.inc.energie || 0) < -0.05)
     A.push([
       'ko',
@@ -639,20 +733,43 @@ function alerts() {
             p.quotas.ass += 1;
           }),
     ]);
-  const st = Object.keys(p.intel).filter(id => age(p, +id) > 60).length;
-  if (st > 3)
+}
+function alertStaleIntel(p, A) {
+  const F = p.prof,
+    stale = Object.keys(p.intel).filter(id => age(p, +id) > 60).length;
+  if (stale <= 3) return;
+  A.push([
+    'info',
+    stale + " systèmes à l'information périmée",
+    'Plus de 60 cycles sans observation.',
+    F.exp.retour > 2
+      ? fix('Faire rentrer les explorateurs toutes les 2 découvertes', () => {
+          F.exp.retour = 2;
+        })
+      : fix('Privilégier les balises de détection', () => {
+          F.bld.focus = 'balise';
+        }),
+  ]);
+}
+function alerts() {
+  const p = P(),
+    A = [];
+  FIX = [];
+  const old = G.stat[G.stat.length - 26],
+    cur = G.stat[G.stat.length - 1];
+  alertCollapse(p, A, old, cur);
+  alertRivals(p, A);
+  if (old && cur && cur.cols < old.cols)
     A.push([
-      'info',
-      st + " systèmes à l'information périmée",
-      'Plus de 60 cycles sans observation.',
-      F.exp.retour > 2
-        ? fix('Faire rentrer les explorateurs toutes les 2 découvertes', () => {
-            F.exp.retour = 2;
-          })
-        : fix('Privilégier les balises de détection', () => {
-            F.bld.focus = 'balise';
-          }),
+      'ko',
+      'Colonie perdue',
+      'La Ligue est passée de ' + old.cols + ' à ' + cur.cols + ' systèmes.',
+      null,
     ]);
+  alertThreat(p, A);
+  alertBlockers(p, A);
+  alertStocks(p, A);
+  alertStaleIntel(p, A);
   return A;
 }
 function hint(r) {
@@ -747,25 +864,32 @@ const card = (t, body, aside = '') =>
   '</section>';
 
 /* carte */
-function mapSVG(mode) {
-  const p = P(),
-    I = p.intel;
-  let s =
-    '<svg viewBox="0 0 900 220" role="img" aria-label="Carte de renseignement"><defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="#8a91a3" stroke-width="1" opacity=".35"/></pattern></defs>';
+const circle = (x, y, r, attrs) => '<circle cx="' + x + '" cy="' + y + '" r="' + r + '"' + attrs + '/>';
+const MAP_DEFS =
+  '<defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="5" stroke="#8a91a3" stroke-width="1" opacity=".35"/></pattern></defs>';
+/* halo de statut autour de chaque système connu, hachuré quand l'information a plus de 40 cycles */
+function mapHalosSVG(p) {
+  let s = '';
   for (const sy of G.sys) {
-    if (!I[sy.id]) continue;
+    const obs = p.intel[sy.id];
+    if (!obs) continue;
     const rel = relOf(p, sy.id),
       a = age(p, sy.id),
-      op = a <= 2 ? 0.2 : Math.max(0.05, 0.18 * (1 - a / 120));
-    if (rel !== 'neutre' || I[sy.id].owner !== null)
-      s +=
-        '<circle cx="' + sy.x + '" cy="' + sy.y + '" r="28" fill="' + RELH[rel] + '" opacity="' + op + '"/>';
-    if (a > 40) s += '<circle cx="' + sy.x + '" cy="' + sy.y + '" r="16" fill="url(#hatch)"/>';
+      opacity = a <= 2 ? 0.2 : Math.max(0.05, 0.18 * (1 - a / 120));
+    if (rel !== 'neutre' || obs.owner !== null)
+      s += circle(sy.x, sy.y, 28, ' fill="' + RELH[rel] + '" opacity="' + opacity + '"');
+    if (a > 40) s += circle(sy.x, sy.y, 16, ' fill="url(#hatch)"');
   }
+  return s;
+}
+/* voies : trait plein entre deux systèmes connus, pointillé vers un système inconnu */
+function mapLanesSVG(I) {
+  let s = '';
   for (const [a, b] of G.lanes) {
     if (!I[a] && !I[b]) continue;
     const A = G.sys[a],
-      B = G.sys[b];
+      B = G.sys[b],
+      both = I[a] && I[b];
     s +=
       '<line x1="' +
       A.x +
@@ -776,91 +900,98 @@ function mapSVG(mode) {
       '" y2="' +
       B.y +
       '" stroke="' +
-      (I[a] && I[b] ? '#2a3142' : '#1a1f2c') +
+      (both ? '#2a3142' : '#1a1f2c') +
       '"' +
-      (I[a] && I[b] ? '' : ' stroke-dasharray="3 3"') +
+      (both ? '' : ' stroke-dasharray="3 3"') +
       '/>';
   }
-  for (const sy of G.sys) {
-    if (!I[sy.id]) continue;
-    const o = I[sy.id],
-      rel = relOf(p, sy.id),
-      a = age(p, sy.id),
-      cap = sy.id === p.cap,
-      bt = G.battle[sy.id] > G.tick - 3 && a <= 2;
-    s +=
-      '<g data-sys="' +
-      sy.id +
-      '" class="sys">' +
-      (bt
-        ? '<circle cx="' +
-          sy.x +
-          '" cy="' +
-          sy.y +
-          '" r="11" fill="none" stroke="#ff4e42" stroke-width="1.5"/>'
-        : '') +
-      (G.sel === sy.id
-        ? '<circle cx="' + sy.x + '" cy="' + sy.y + '" r="9.5" fill="none" stroke="#e6e8ee"/>'
-        : '') +
-      '<circle cx="' +
-      sy.x +
-      '" cy="' +
-      sy.y +
-      '" r="14" fill="transparent"/>' +
-      '<circle cx="' +
-      sy.x +
-      '" cy="' +
-      sy.y +
-      '" r="' +
-      (cap ? 5.5 : o.owner !== null ? 4 : 2.8) +
-      '" fill="' +
-      RELH[rel] +
-      '" opacity="' +
-      (a <= 2 ? 1 : Math.max(0.35, 1 - a / 120)) +
-      '"' +
-      (cap ? ' stroke="#0b0d12" stroke-width="2"' : '') +
-      '/>' +
-      (o.bal
-        ? '<rect x="' + (sy.x - 1) + '" y="' + (sy.y - 10) + '" width="2" height="4" fill="#e6e8ee"/>'
-        : '') +
-      (o.rep ? '<path d="M' + (sy.x + 5) + ' ' + (sy.y - 9) + 'l3 5h-6z" fill="#ff4e42"/>' : '') +
-      '<text x="' +
-      sy.x +
-      '" y="' +
-      (sy.y + 15) +
-      '" font-size="9" text-anchor="middle" fill="' +
-      (o.owner === 0 ? '#c9d6ea' : '#7d8497') +
-      '">' +
-      esc(sy.n) +
-      '</text>' +
-      (mode === 'age' && a > 2
-        ? '<text x="' +
-          (sy.x + 7) +
-          '" y="' +
-          (sy.y - 4) +
-          '" font-size="8" fill="' +
-          (a > 60 ? '#ff7a6a' : a > 30 ? '#e8b450' : '#8a91a3') +
-          '">' +
-          a +
-          '</text>'
-        : '') +
-      '</g>';
-  }
+  return s;
+}
+/* cercles d'un système : combat, sélection, zone de clic, puis le point lui-même */
+function sysDiscsSVG(p, sy, obs, a) {
+  const capital = sy.id === p.cap,
+    fighting = G.battle[sy.id] > G.tick - 3 && a <= 2,
+    radius = capital ? 5.5 : obs.owner !== null ? 4 : 2.8;
+  return (
+    (fighting ? circle(sy.x, sy.y, 11, ' fill="none" stroke="#ff4e42" stroke-width="1.5"') : '') +
+    (G.sel === sy.id ? circle(sy.x, sy.y, 9.5, ' fill="none" stroke="#e6e8ee"') : '') +
+    circle(sy.x, sy.y, 14, ' fill="transparent"') +
+    circle(
+      sy.x,
+      sy.y,
+      radius,
+      ' fill="' +
+        RELH[relOf(p, sy.id)] +
+        '" opacity="' +
+        (a <= 2 ? 1 : Math.max(0.35, 1 - a / 120)) +
+        '"' +
+        (capital ? ' stroke="#0b0d12" stroke-width="2"' : ''),
+    )
+  );
+}
+const ageColor = a => (a > 60 ? '#ff7a6a' : a > 30 ? '#e8b450' : '#8a91a3');
+/* balise, repaire, nom et, en mode âge, ancienneté de l'information */
+function sysMarksSVG(sy, obs, a, mode) {
+  return (
+    (obs.bal
+      ? '<rect x="' + (sy.x - 1) + '" y="' + (sy.y - 10) + '" width="2" height="4" fill="#e6e8ee"/>'
+      : '') +
+    (obs.rep ? '<path d="M' + (sy.x + 5) + ' ' + (sy.y - 9) + 'l3 5h-6z" fill="#ff4e42"/>' : '') +
+    '<text x="' +
+    sy.x +
+    '" y="' +
+    (sy.y + 15) +
+    '" font-size="9" text-anchor="middle" fill="' +
+    (obs.owner === 0 ? '#c9d6ea' : '#7d8497') +
+    '">' +
+    esc(sy.n) +
+    '</text>' +
+    (mode === 'age' && a > 2
+      ? '<text x="' +
+        (sy.x + 7) +
+        '" y="' +
+        (sy.y - 4) +
+        '" font-size="8" fill="' +
+        ageColor(a) +
+        '">' +
+        a +
+        '</text>'
+      : '')
+  );
+}
+const UNIT_DOT = u =>
+  u.t === 'ext' ? '#e8b450' : u.t === 'exp' ? '#78d2be' : UT[u.t].atk ? '#50beff' : '#c9d6ea';
+function mapUnitsSVG(p) {
+  let s = '';
   for (const u of units(p)) {
     const A = G.sys[u.loc],
       B = u.path.length ? G.sys[u.path[0]] : A,
       x = A.x + (B.x - A.x) * u.prog,
       y = A.y + (B.y - A.y) * u.prog;
-    s +=
-      '<circle cx="' +
-      x.toFixed(1) +
-      '" cy="' +
-      (y - 6).toFixed(1) +
-      '" r="1.8" fill="' +
-      (u.t === 'ext' ? '#e8b450' : u.t === 'exp' ? '#78d2be' : UT[u.t].atk ? '#50beff' : '#c9d6ea') +
-      '"/>';
+    s += circle(x.toFixed(1), (y - 6).toFixed(1), 1.8, ' fill="' + UNIT_DOT(u) + '"');
   }
-  return s + '</svg>';
+  return s;
+}
+function mapSVG(mode) {
+  const p = P();
+  let s =
+    '<svg viewBox="0 0 900 220" role="img" aria-label="Carte de renseignement">' +
+    MAP_DEFS +
+    mapHalosSVG(p) +
+    mapLanesSVG(p.intel);
+  for (const sy of G.sys) {
+    const obs = p.intel[sy.id];
+    if (!obs) continue;
+    const a = age(p, sy.id);
+    s +=
+      '<g data-sys="' +
+      sy.id +
+      '" class="sys">' +
+      sysDiscsSVG(p, sy, obs, a) +
+      sysMarksSVG(sy, obs, a, mode) +
+      '</g>';
+  }
+  return s + mapUnitsSVG(p) + '</svg>';
 }
 const mapLegend =
   '<div class="legend">' +
@@ -909,8 +1040,7 @@ function sysCard() {
 
 /* pages */
 function pgSynth() {
-  const p = P(),
-    sc = G.emp.filter(e => e.p !== 'pirate');
+  const sc = G.emp.filter(e => e.p !== 'pirate');
   const dser = ['metal', 'energie', 'cristaux'].map(r => ({ n: RL[r], c: rgb(RC[r]), v: rateSeries(r) }));
   return (
     kpis() +
@@ -950,162 +1080,149 @@ function pgSynth() {
     '</div></div>'
   );
 }
+/* libellé d'une mission selon son type ; sysName donne le nom d'un système */
+const MISSIONS = {
+  explore: (m, sysName) => 'Exploration de ' + sysName(m.to),
+  retour: m =>
+    'Retour ' + (m.why === 'rapport' ? 'pour rapport' : m.why === 'menace' ? '(menace)' : 'au dépôt'),
+  mine: (m, sysName) => 'Extraction à ' + sysName(m.to),
+  vente: () => 'Vente au marché',
+  escorte: m => {
+    const target = G.units.find(x => x.id === m.esc);
+    return target ? 'Escorte de ' + UT[target.t].n.toLowerCase() + ' #' + target.id : 'Escorte';
+  },
+  patrouille: () => 'Patrouille',
+  repli: () => 'Repli et réparation',
+  attaque: (m, sysName) => 'Assaut sur ' + sysName(m.to),
+};
 function mission(u) {
   const m = u.m,
-    S_ = id => esc(G.sys[id].n);
-  if (!m) return u.path.length ? 'Transit vers ' + S_(u.path[u.path.length - 1]) : 'En attente';
-  switch (m.k) {
-    case 'explore':
-      return 'Exploration de ' + S_(m.to);
-    case 'retour':
-      return (
-        'Retour ' + (m.why === 'rapport' ? 'pour rapport' : m.why === 'menace' ? '(menace)' : 'au dépôt')
-      );
-    case 'mine':
-      return 'Extraction à ' + S_(m.to);
-    case 'vente':
-      return 'Vente au marché';
-    case 'escorte': {
-      const t = G.units.find(x => x.id === m.esc);
-      return t ? 'Escorte de ' + UT[t.t].n.toLowerCase() + ' #' + t.id : 'Escorte';
-    }
-    case 'patrouille':
-      return 'Patrouille';
-    case 'repli':
-      return 'Repli et réparation';
-    case 'attaque':
-      return 'Assaut sur ' + S_(m.to);
-    default:
-      return m.b
-        ? (m.b === 'reparer' ? 'Réparations à ' : BLD[m.b].n + ' à ') +
-            S_(m.to) +
-            (m.w != null && m.paid ? ' (' + m.w + ' c.)' : '')
-        : 'Mission';
-  }
+    sysName = id => esc(G.sys[id].n);
+  if (!m) return u.path.length ? 'Transit vers ' + sysName(u.path[u.path.length - 1]) : 'En attente';
+  if (MISSIONS[m.k]) return MISSIONS[m.k](m, sysName);
+  if (!m.b) return 'Mission';
+  return (
+    (m.b === 'reparer' ? 'Réparations à ' : BLD[m.b].n + ' à ') +
+    sysName(m.to) +
+    (m.w != null && m.paid ? ' (' + m.w + ' c.)' : '')
+  );
 }
 const STN = { idle: 'Au repos', mission: 'En mission', retour: 'Retour', combat: 'Combat', repli: 'Repli' },
   STH = { idle: '#8a91a3', mission: '#5b8def', retour: '#e8b450', combat: '#ff4e42', repli: '#ff78aa' };
-function pgOps() {
-  const p = P();
-  let U = units(p);
-  if (uF !== 'tous') U = U.filter(u => u.t === uF);
-  const cmp =
-    {
-      t: (a, b) => a.t.localeCompare(b.t) || a.id - b.id,
-      hp: (a, b) => a.hp / a.max - b.hp / b.max,
-      age: (a, b) => b.age - a.age,
-      st: (a, b) => uState(a).localeCompare(uState(b)),
-    }[sortK] || ((a, b) => 0);
-  U.sort(cmp);
-  const sum =
+const UNIT_SORTS = {
+  t: (a, b) => a.t.localeCompare(b.t) || a.id - b.id,
+  hp: (a, b) => a.hp / a.max - b.hp / b.max,
+  age: (a, b) => b.age - a.age,
+  st: (a, b) => uState(a).localeCompare(uState(b)),
+};
+const STATE_ORDER = ['combat', 'repli', 'retour', 'mission', 'idle'];
+/* tuile d'un type d'unité : effectif, cible et répartition des états ; sert aussi de filtre */
+function unitTile(p, type) {
+  const list = units(p, type),
+    states = {};
+  for (const u of list) {
+    const k = uState(u);
+    states[k] = (states[k] || 0) + 1;
+  }
+  return (
+    '<button class="tile' +
+    (uF === type ? ' on' : '') +
+    '" data-uf="' +
+    type +
+    '"><span class="tl">' +
+    UT[type].np +
+    '</span><span class="tv">' +
+    list.length +
+    '<small> / ' +
+    (p.quotas[type] || 0) +
+    '</small></span><span class="stb">' +
+    STATE_ORDER.map(k =>
+      states[k]
+        ? '<i style="flex:' + states[k] + ';background:' + STH[k] + '" title="' + STN[k] + '"></i>'
+        : '',
+    ).join('') +
+    '</span></button>'
+  );
+}
+function opsTiles(p) {
+  return (
     '<div class="tiles">' +
-    TYPES.map(t => {
-      const us = units(p, t),
-        st = {};
-      for (const u of us) {
-        const k = uState(u);
-        st[k] = (st[k] || 0) + 1;
-      }
-      return (
-        '<button class="tile' +
-        (uF === t ? ' on' : '') +
-        '" data-uf="' +
-        t +
-        '"><span class="tl">' +
-        UT[t].np +
-        '</span><span class="tv">' +
-        us.length +
-        '<small> / ' +
-        (p.quotas[t] || 0) +
-        '</small></span><span class="stb">' +
-        ['combat', 'repli', 'retour', 'mission', 'idle']
-          .map(k =>
-            st[k]
-              ? '<i style="flex:' + st[k] + ';background:' + STH[k] + '" title="' + STN[k] + '"></i>'
-              : '',
-          )
-          .join('') +
-        '</span></button>'
-      );
-    }).join('') +
+    TYPES.map(type => unitTile(p, type)).join('') +
     '<button class="tile' +
     (uF === 'tous' ? ' on' : '') +
     '" data-uf="tous"><span class="tl">Toutes</span><span class="tv">' +
     units(p).length +
     '<small> / ' +
     maxUnits(p) +
-    '</small></span><span class="stb"></span></button></div>';
-  const th = (k, l, c = '') =>
-    '<th class="' +
-    c +
-    '"><button class="srt' +
-    (sortK === k ? ' on' : '') +
-    '" data-sort="' +
-    k +
-    '">' +
-    l +
-    '</button></th>';
-  const tbl =
-    '<div class="scroll"><table class="stack"><thead><tr>' +
-    th('t', 'Unité') +
-    '<th>Position</th><th>Mission</th>' +
-    th('st', 'État') +
-    th('hp', 'Intégrité') +
-    '<th class="r">Cargaison</th>' +
-    th('age', 'Service', 'r') +
-    '</tr></thead><tbody>' +
-    U.map(u => {
-      const k = uState(u);
-      return (
-        '<tr><td><b>' +
-        UT[u.t].n +
-        '</b> <span class="mut mono">#' +
-        u.id +
-        '</span>' +
-        (u.eq ? ' ' + chip(EQ[u.eq], '#78d2be') : '') +
-        '</td><td>' +
-        esc(G.sys[u.loc].n) +
-        '</td><td>' +
-        mission(u) +
-        '</td><td>' +
-        chip(STN[k], STH[k]) +
-        '</td><td>' +
-        meter(u.hp / u.max, u.hp < u.max * 0.4 ? '#ff4e42' : '#7fd1a0') +
-        '</td><td class="r">' +
-        (u.t === 'ext'
-          ? fmt(u.cargo) + (u.cr ? ' ' + RL[u.cr].toLowerCase() : '')
-          : u.pend.length
-            ? u.pend.length + ' rapports'
-            : '-') +
-        '</td><td class="r">' +
-        u.age +
-        ' c.</td></tr>'
-      );
-    }).join('') +
-    '</tbody></table></div>';
-  const q =
-    '<div class="scroll"><table class="stack"><thead><tr><th>Type</th><th>Chantier</th><th class="r">Livraison</th></tr></thead><tbody>' +
-    (p.build.length
-      ? p.build
-          .map(
-            b =>
-              '<tr><td>' +
-              UT[b.t].n +
-              '</td><td>' +
-              esc(G.sys[b.loc].n) +
-              '</td><td class="r">' +
-              b.w +
-              ' cycles</td></tr>',
-          )
-          .join('')
-      : '<tr><td colspan="3" class="mut">Aucune construction en cours</td></tr>') +
-    '</tbody></table></div>';
+    '</small></span><span class="stb"></span></button></div>'
+  );
+}
+const sortHead = (key, label, cls = '') =>
+  '<th class="' +
+  cls +
+  '"><button class="srt' +
+  (sortK === key ? ' on' : '') +
+  '" data-sort="' +
+  key +
+  '">' +
+  label +
+  '</button></th>';
+function unitRow(u) {
+  const state = uState(u),
+    load =
+      u.t === 'ext'
+        ? fmt(u.cargo) + (u.cr ? ' ' + RL[u.cr].toLowerCase() : '')
+        : u.pend.length
+          ? u.pend.length + ' rapports'
+          : '-';
+  return tr([
+    '<b>' +
+      UT[u.t].n +
+      '</b> <span class="mut mono">#' +
+      u.id +
+      '</span>' +
+      (u.eq ? ' ' + chip(EQ[u.eq], '#78d2be') : ''),
+    esc(G.sys[u.loc].n),
+    mission(u),
+    chip(STN[state], STH[state]),
+    meter(u.hp / u.max, u.hp < u.max * 0.4 ? '#ff4e42' : '#7fd1a0'),
+    [load, 'r'],
+    [u.age + ' c.', 'r'],
+  ]);
+}
+function unitTable(list) {
+  return table(
+    [
+      sortHead('t', 'Unité'),
+      'Position',
+      'Mission',
+      sortHead('st', 'État'),
+      sortHead('hp', 'Intégrité'),
+      '>Cargaison',
+      sortHead('age', 'Service', 'r'),
+    ],
+    list.map(unitRow),
+  );
+}
+function yardTable(p) {
+  return table(
+    ['Type', 'Chantier', '>Livraison'],
+    p.build.length
+      ? p.build.map(order => tr([UT[order.t].n, esc(G.sys[order.loc].n), [order.w + ' cycles', 'r']]))
+      : ['<tr><td colspan="3" class="mut">Aucune construction en cours</td></tr>'],
+  );
+}
+function pgOps() {
+  const p = P();
+  let list = units(p);
+  if (uF !== 'tous') list = list.filter(u => u.t === uF);
+  list.sort(UNIT_SORTS[sortK] || (() => 0));
   return (
-    sum +
+    opsTiles(p) +
     '<div class="g2"><div class="col">' +
-    card('Registre des unités', tbl, U.length + ' unités') +
+    card('Registre des unités', unitTable(list), list.length + ' unités') +
     '</div><div class="col">' +
-    card('Chantiers navals', q, own(p).filter(s => s.bld.chantier).length + ' chantier(s)') +
+    card('Chantiers navals', yardTable(p), own(p).filter(s => s.bld.chantier).length + ' chantier(s)') +
     card('Journal des ordres', repHTML(12)) +
     '</div></div>'
   );
@@ -1872,12 +1989,6 @@ function hbar(rows, unit) {
   );
 }
 const sumO = o => Object.values(o || {}).reduce((a, b) => a + b, 0);
-const table = (heads, rows) =>
-  '<div class="scroll"><table class="stack"><thead><tr>' +
-  heads.map(h => (h[0] === '>' ? '<th class="r">' + h.slice(1) + '</th>' : '<th>' + h + '</th>')).join('') +
-  '</tr></thead><tbody>' +
-  rows.join('') +
-  '</tbody></table></div>';
 const tiles3 = items =>
   '<div class="hb3">' +
   items
