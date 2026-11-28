@@ -38,7 +38,7 @@ main{padding:20px clamp(14px,2.5vw,32px) 60px;max-width:1440px;width:100%}
 .term{display:grid;grid-template-columns:minmax(0,1fr) 260px;gap:16px;background:linear-gradient(180deg,#191b20,#111216);border:1px solid var(--ln);border-radius:12px;padding:14px;margin-bottom:16px}
 #bar{display:block;width:100%;border-radius:8px;background:#000}
 .tside{display:flex;flex-direction:column;gap:10px;font-size:13px}
-.tside h2{font-size:13px;font-weight:600;margin:0;color:var(--mut)}#vname{color:var(--ink);font-size:13px;min-height:38px}
+.tside h2{font-size:13px;font-weight:600;margin:0;color:var(--mut)}#vname{color:var(--ink);font-size:13px;height:39px;overflow:hidden;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2}
 .pill{font-size:12px;color:#ffd2c2;background:rgba(255,122,89,.12);border:1px solid rgba(255,122,89,.4);border-radius:20px;padding:2px 10px;align-self:flex-start}
 .ctrl{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .hw{background:#22242b;border:1px solid #353844;border-radius:9px;min-height:40px;font-size:13px;box-shadow:inset 0 -2px 0 #0006}.hw.big{grid-column:span 2;font-weight:600;background:#292c34}
@@ -6706,7 +6706,8 @@ function endScene(dt) {
     0.75 + 0.25 * Math.sin(tt * 3),
   );
   /* trois lignes en alternance, chacune tient en entier sur la barre */
-  const sub = [norm(G.winner.k), 'CYCLE ' + G.winner.t, 'CLIC : SUIVANTE'][Math.floor(tt / 3) % 3];
+  const lines = [norm(G.winner.k), 'CYCLE ' + G.winner.t, 'CLIC : SUIVANTE'],
+    sub = lines[Math.floor(Math.max(0, tt) / 3) % lines.length];
   txt(Math.floor((W - sub.length * 4) / 2), 10, sub, [200, 215, 255], 0.9);
   return (
     (won ? 'Victoire' : 'Défaite') + ' : ' + G.winner.k.toLowerCase() + '. Clic pour la galaxie suivante.'
@@ -6788,7 +6789,8 @@ function barStatus(label) {
     $('decPill').hidden = !pill;
   }
 }
-function barFrame(dt) {
+function barFrame(elapsed) {
+  const dt = Math.max(0, elapsed); // les écrans supposent un temps qui ne recule jamais
   tt += dt;
   buf.fill(0);
   seeLogs();
@@ -7555,7 +7557,8 @@ let last = performance.now(),
   uiT = 0,
   ticked = false;
 function frame(now) {
-  const dt = Math.min(0.1, (now - last) / 1000);
+  /* la première image peut porter une date antérieure au chargement : le pas de temps ne recule jamais */
+  const dt = clamp((now - last) / 1000, 0, 0.1);
   last = now;
   if (speed > 0) {
     acc += (dt * speed) / SECONDES_PAR_CYCLE;

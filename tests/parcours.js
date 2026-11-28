@@ -15,6 +15,8 @@ const LARGEURS = [1440, 1024, 768, 390];
 const PAGES = ['synth', 'ops', 'logi', 'intel', 'doct', 'stat', 'dip', 'aide', 'log'];
 const ETAPES_TUTO = 14;
 const MAX_CLICS_PAR_PAGE = 250;
+/* une partie relancée tourne déjà à vitesse x1 quand le test la contrôle : quelques cycles sont tolérés */
+const CYCLES_DE_DEMARRAGE = 5;
 
 const args = process.argv.slice(2);
 const SORTIE = args.includes('--sortie')
@@ -24,7 +26,7 @@ const anomalies = [];
 const journal = [];
 let etape = 'démarrage',
   navigateur = null;
-const signaler = (type, detail) => anomalies.push({ etape, type, detail: String(detail).slice(0, 300) });
+const signaler = (type, detail) => anomalies.push({ etape, type, detail: String(detail).slice(0, 600) });
 const noter = m => journal.push(m);
 const pause = ms => new Promise(r => setTimeout(r, ms));
 
@@ -390,7 +392,7 @@ async function finDePartie(page, modif, nom, fermer) {
   } else await page.locator('[data-next]').click();
   await pause(300);
   const t = (await etat(page)).tick;
-  if (t !== 0 || (await page.locator('.card.end').count()))
+  if (t > CYCLES_DE_DEMARRAGE || (await page.locator('.card.end').count()))
     signaler('fin', nom + ' : la galaxie suivante ne démarre pas');
   noter(
     'Fin de partie « ' +
@@ -424,7 +426,9 @@ async function principal() {
     r.fulfill({ status: 200, contentType: 'text/css', body: '' }),
   );
   const page = await ctx.newPage();
-  page.on('pageerror', e => signaler('erreur JavaScript', e.message));
+  page.on('pageerror', e =>
+    signaler('erreur JavaScript', e.message + ' | ' + String(e.stack).split('\n').slice(1, 5).join(' | ')),
+  );
   page.on('console', m => {
     /* le seul avertissement toléré vient de la lecture du canevas par ce script */
     if (m.type() === 'error' || (m.type() === 'warning' && !/willReadFrequently/.test(m.text())))
@@ -459,7 +463,8 @@ async function principal() {
   await page.locator('#newg').click();
   await page.locator('#newg').click();
   await pause(200);
-  if ((await etat(page)).tick !== 0) signaler('nouvelle partie', 'le bouton ne relance pas la partie');
+  if ((await etat(page)).tick > CYCLES_DE_DEMARRAGE)
+    signaler('nouvelle partie', 'le bouton ne relance pas la partie');
   noter('Nouvelle partie par double clic sur le bouton.');
   await nav.close();
   const duree = Math.round((Date.now() - t0) / 1000);
