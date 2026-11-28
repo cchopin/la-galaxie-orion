@@ -173,6 +173,24 @@ test('barre : un pas de temps négatif à la première image ne casse aucun écr
   }
 });
 
+test('frise : l’écran de fin de la barre fait défiler les dates clés après le carton de victoire', () => {
+  const S = partie(4242, 900);
+  assert.ok(S.G.jalons.length >= 4, S.G.jalons.length + ' jalons après 900 cycles');
+  S.ev(`G.log.forEach(l => (l._s = 1)); G.dec = []; G.winner = { e: 0, k: 'Ascension', t: G.tick }`);
+  const allumes = [];
+  for (let i = 0; i < 400; i++) {
+    S.ev('barFrame(0.25)');
+    allumes.push(tampon(S, 'fin image ' + i));
+    assert.ok(libelle(S).startsWith('Victoire'));
+  }
+  assert.ok(Math.min(...allumes) > 0, 'jamais éteinte');
+  const h = S.ev('friseHTML()');
+  lisible(h, 'frise');
+  assert.ok(h.includes('<svg') && (h.match(/<li>/g) || []).length >= 4);
+  assert.equal(S.ev('sampleMilestones(3)').length, 3);
+  assert.equal(S.ev('sampleMilestones(3)')[0].s, 'DEPART');
+});
+
 test('barre : les commandes ne lèvent aucune exception, quelle que soit la vue', () => {
   const S = partie(11, 300);
   S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []');

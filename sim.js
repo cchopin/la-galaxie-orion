@@ -188,6 +188,9 @@ const DUREE_DECISION = 30, // cycles avant le choix par défaut
   EPAVE_REUSSITE = 0.75,
   EPAVE_GAIN = [60, 140],
   EPAVE_REPUTATION = 2;
+/* frise de la partie */
+const JALONS_MAX = 60, // jalons gardés en mémoire
+  JALONS_COLONIES = [2, 5, 10, 15]; // tailles de l'empire qui font date
 /* situations d'ambiance : posées quand aucune décision n'est apparue depuis CALME_MAX cycles */
 const CALME_MAX = 120,
   REFUGIES = { energie: 40, population: 0.8, relation: 3, refus: 4 },
@@ -552,6 +555,7 @@ function newGame(seed, lvl, leg) {
     battle: {},
     sel: null,
     stat: [],
+    jalons: [],
   };
   const caps = pickCapitals(sys, dist);
   EMPDEF.forEach((def, i) => settleEmpire(def, i, caps[i]));
@@ -706,6 +710,45 @@ function spawn(e, t, loc) {
 function log(k, m, e) {
   G.log.unshift({ t: G.tick, k, m, e: e || [] });
   if (G.log.length > 300) G.log.pop();
+  milestone(k, m, e || []);
+}
+/* ---------- jalons : faits marquants gardés pour la frise de la partie ----------
+   Reconnus au moment où le journal les reçoit : [motif, condition (message, empires concernés, capture), libellé court] */
+const involvesPlayer = (m, e) => e.includes(0);
+const shOf = m => (G.emp.find(o => o.id !== 0 && m.includes(o.n)) || { sh: '' }).sh;
+const JALONS = [
+  [/prend le commandement/, () => true, () => 'DEPART'],
+  [
+    /^Ligue d'Orion fonde une colonie/,
+    () => JALONS_COLONIES.includes(own(G.emp[0]).length),
+    () => own(G.emp[0]).length + ' SYSTEMES',
+  ],
+  [/^Premier contact/, () => true, m => 'CONTACT ' + shOf(m)],
+  [/déclare la guerre/, involvesPlayer, m => 'GUERRE ' + shOf(m)],
+  [/^Paix signée/, involvesPlayer, m => 'PAIX ' + shOf(m)],
+  [/^Traité signé/, involvesPlayer, m => 'TRAITE ' + shOf(m)],
+  [/^Ligue d'Orion s'empare/, () => true, () => 'CONQUETE'],
+  [/s'empare de .*\(Ligue d'Orion\)/, () => true, () => 'COLONIE PERDUE'],
+  [/mise à sac/, involvesPlayer, () => 'MISE A SAC'],
+  [/est anéanti/, () => true, m => 'CHUTE ' + shOf(m)],
+  [/^Porte stellaire : phase/, () => true, m => 'PORTE PHASE ' + m.match(/phase (\d)/)[1]],
+  [/^Porte stellaire de .* : phase [45]/, () => true, m => 'PORTE ' + shOf(m)],
+  [/domine la galaxie/, () => true, m => 'DOMINATION ' + (shOf(m) || 'LIGUE')],
+  [/détruit le repaire/, (m, e) => e.includes(0) && G.emp[0].stats.lairs === 1, () => 'REPAIRE DETRUIT'],
+  [
+    /devient métropole/,
+    () => own(G.emp[0]).filter(s => colonyLevel(s) === NIVEAU_COLONIE_MAX).length === 1,
+    () => 'METROPOLE',
+  ],
+  [/^Percée : .* niveau 6/, () => true, () => 'NIVEAU 6'],
+  [/^Victoire par|^Défaite :/, () => true, m => (/^Défaite/.test(m) ? 'DEFAITE' : 'FIN')],
+];
+function milestone(k, m, e) {
+  const rule = JALONS.find(([motif, when]) => motif.test(m) && when(m, e));
+  if (!rule) return;
+  G.jalons = G.jalons || [];
+  G.jalons.push({ t: G.tick, c: k, s: rule[2](m), m });
+  if (G.jalons.length > JALONS_MAX) G.jalons.splice(1, 1); // le départ reste, le plus ancien des autres part
 }
 const own = e => G.sys.filter(s => s.owner === e.id);
 const units = (e, t) => G.units.filter(u => !u.dead && u.emp === e.id && (!t || u.t === t));

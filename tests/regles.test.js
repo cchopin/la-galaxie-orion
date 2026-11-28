@@ -646,6 +646,50 @@ test('campagne : la même graine donne la même galaxie à tous les niveaux', ()
   assert.equal(plan(a), plan(b));
 });
 
+/* ---------- frise de la partie ---------- */
+test('jalons : le départ, puis les faits marquants qui concernent la Ligue', () => {
+  const S = fresh(),
+    [p, o] = S.G.emp,
+    log = S.ev('log');
+  assert.equal(S.G.jalons.map(j => j.s).join(), 'DEPART');
+  log('dip', 'Premier contact avec ' + o.n + '.', [0, 1]);
+  S.ev('declareWar')(o, p);
+  S.ev('makePeace')(p, o);
+  S.ev('declareWar')(o, S.G.emp[2]);
+  log('sci', 'Percée : Extraction niveau 2.', [0]);
+  log('sci', 'Percée : Extraction niveau 6.', [0]);
+  log('sci', 'Porte stellaire : phase 2 sur 5 terminée.', [0]);
+  log('evt', 'Porte stellaire de ' + o.n + ' : phase 2 sur 5 terminée.', [1]);
+  log('evt', 'Porte stellaire de ' + o.n + ' : phase 4 sur 5 terminée.', [1]);
+  assert.equal(
+    S.G.jalons.map(j => j.s).join(' | '),
+    'DEPART | CONTACT VAAR | GUERRE VAAR | PAIX VAAR | NIVEAU 6 | PORTE PHASE 2 | PORTE VAAR',
+  );
+  assert.ok(S.G.jalons.every(j => Number.isFinite(j.t) && j.m && j.c));
+});
+
+test('jalons : les colonies qui font date, pas chacune', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    libres = S.G.sys.filter(s => s.owner === null);
+  for (let i = 0; i < 6; i++) {
+    libres[i].owner = 0;
+    S.ev('log')('col', p.n + ' fonde une colonie sur ' + libres[i].n + '.', [0]);
+  }
+  assert.equal(S.G.jalons.map(j => j.s).join(), 'DEPART,2 SYSTEMES,5 SYSTEMES');
+});
+
+test('jalons : soixante au plus, le départ est toujours conservé', () => {
+  const S = fresh();
+  for (let i = 0; i < 90; i++) {
+    S.G.tick = i + 1;
+    S.ev('log')('dip', 'Premier contact avec ' + S.G.emp[1].n + '.', [0, 1]);
+  }
+  assert.equal(S.G.jalons.length, 60);
+  assert.equal(S.G.jalons[0].s, 'DEPART');
+  assert.equal(S.G.jalons[59].t, 90);
+});
+
 /* ---------- victoires ---------- */
 test('victoire par domination : la moitié des systèmes, tenue 200 cycles de suite', () => {
   const S = fresh(),

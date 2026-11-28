@@ -735,7 +735,38 @@ function cineScene(dt) {
   }
   return 'Alerte : ' + (cine ? cine.l.m : '');
 }
+/* écran de fin : le carton de victoire ou de défaite pendant 9 secondes, puis les dates clés de la partie
+   l'une après l'autre, en grand texte défilant, et ainsi de suite */
+const END_CARD = 9;
+let endT = 0,
+  endKey = null;
 function endScene(dt) {
+  const key = G.winner.t + ':' + G.winner.e;
+  if (key !== endKey) {
+    endKey = key;
+    endT = 0;
+  }
+  endT += dt;
+  const marks = sampleMilestones(6).map(j => ({ k: j.c, m: j.m, t: j.t, e: [] })),
+    total = END_CARD + marks.reduce((sum, l) => sum + notifDur(l), 0);
+  let t = endT % total;
+  if (t >= END_CARD) {
+    t -= END_CARD;
+    let i = 0;
+    while (i < marks.length - 1 && t > notifDur(marks[i])) {
+      t -= notifDur(marks[i]);
+      i++;
+    }
+    drawNotif(marks[i], t, null);
+  } else endCard(dt);
+  return (
+    (G.winner.e === 0 ? 'Victoire' : 'Défaite') +
+    ' : ' +
+    G.winner.k.toLowerCase() +
+    '. Clic pour la galaxie suivante.'
+  );
+}
+function endCard(dt) {
   const won = G.winner.e === 0;
   stars(won ? 5 : 1.5, 1, dt);
   const title = won ? 'VICTOIRE' : 'DEFAITE';
@@ -750,9 +781,6 @@ function endScene(dt) {
   const lines = [norm(G.winner.k), 'CYCLE ' + G.winner.t, 'CLIC : SUIVANTE'],
     sub = lines[Math.floor(Math.max(0, tt) / 3) % lines.length];
   txt(Math.floor((W - sub.length * 4) / 2), 10, sub, [200, 215, 255], 0.9);
-  return (
-    (won ? 'Victoire' : 'Défaite') + ' : ' + G.winner.k.toLowerCase() + '. Clic pour la galaxie suivante.'
-  );
 }
 /* repères permanents : ligne rouge en guerre, carré orange quand une décision attend */
 function viewMarkers() {

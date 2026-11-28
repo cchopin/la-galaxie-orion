@@ -173,6 +173,54 @@ function awayHTML() {
     '</div><button class="fixb" data-away="1">Compris</button></section>'
   );
 }
+/* jalons retenus pour l'affichage : n au plus, répartis sur toute la partie, le premier et le dernier compris */
+function sampleMilestones(n) {
+  const all = G.jalons || [];
+  if (all.length <= n) return all;
+  return Array.from({ length: n }, (_, i) => all[Math.round((i * (all.length - 1)) / (n - 1))]);
+}
+/* frise de la partie : un trait par jalon sur l'axe des cycles, puis les faits marquants dans l'ordre */
+function friseHTML(n = 12) {
+  const all = G.jalons || [];
+  if (!all.length) return '<p class="mut sm">Les faits marquants de la partie apparaîtront ici.</p>';
+  const end = Math.max(1, G.tick),
+    x = t => (10 + (t / end) * 620).toFixed(1);
+  const ticks = all
+    .map(
+      j =>
+        '<line x1="' +
+        x(j.t) +
+        '" x2="' +
+        x(j.t) +
+        '" y1="6" y2="26" stroke="' +
+        rgb(KC[j.c] || KC.evt) +
+        '" stroke-width="2"/>',
+    )
+    .join('');
+  return (
+    '<div class="frise"><svg viewBox="0 0 640 40" preserveAspectRatio="none" role="img" aria-label="Frise de la partie">' +
+    '<line x1="10" x2="630" y1="16" y2="16" stroke="#2d3445"/>' +
+    ticks +
+    '</svg><div class="xax" style="padding-left:0"><span>C0</span><span>C' +
+    G.tick +
+    '</span></div><ul class="feed">' +
+    sampleMilestones(n)
+      .map(
+        j =>
+          '<li><span class="t">C' +
+          j.t +
+          '</span>' +
+          chip(KN[j.c] || KN.evt, rgb(KC[j.c] || KC.evt)) +
+          '<span>' +
+          esc(j.m) +
+          '</span></li>',
+      )
+      .join('') +
+    '</ul><p class="mut sm">' +
+    all.length +
+    ' faits marquants retenus.</p></div>'
+  );
+}
 function endHTML() {
   if (!G.winner) return '';
   const w = G.winner,
@@ -212,7 +260,9 @@ function endHTML() {
         ' : la prochaine galaxie repart sur les mêmes bases.') +
     '</p><div class="hb3">' +
     it.map(x => '<div><b>' + x[0] + '</b><span>' + x[1] + '</span></div>').join('') +
-    '</div><button class="fixb" data-next="1">Galaxie suivante</button> <span class="mut sm">ou un clic sur la barre</span></section>'
+    '</div><h4 class="lgt">Frise de la partie</h4>' +
+    friseHTML() +
+    '<button class="fixb" data-next="1">Galaxie suivante</button> <span class="mut sm">ou un clic sur la barre</span></section>'
   );
 }
 G = load() || newGame(Math.floor(Math.random() * 1e9));
@@ -2379,6 +2429,7 @@ function pgStat() {
     card('Unités', statUnits(p, X)) +
     card('Décisions par type', statDecisions(X)) +
     '</div></div>' +
+    card('Frise de la partie', friseHTML(16), 'Faits marquants depuis le cycle 0') +
     card('Comparaison avec les empires connus', statCompare(p))
   );
 }
@@ -2574,6 +2625,10 @@ const AIDE = [
       [
         'Vitesse',
         "Réglée dans la barre latérale et conservée d'une visite à l'autre. « Bureau » avance d'un cycle toutes les 10 secondes : une partie dure une demi-journée et se suit du coin de l'œil. ×1 joue un cycle toutes les 2 secondes ; ×5 et ×20 servent à passer un moment calme.",
+      ],
+      [
+        'Frise de la partie',
+        "Les faits marquants sont retenus au fil de la partie : colonies qui font date, premiers contacts, guerres, paix et traités, colonies prises, perdues ou mises à sac, phases de la porte stellaire, domination annoncée, percées de niveau 6. La frise s'affiche dans Statistiques et à l'écran de fin ; sur la barre, ces dates défilent après l'annonce de la victoire ou de la défaite.",
       ],
       [
         'Objectif',
