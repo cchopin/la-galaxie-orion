@@ -9,7 +9,8 @@
     "batterie": "node tests/batterie.js",
     "parcours": "node tests/parcours.js",
     "rendu": "node tests/rendu.js",
-    "etat": "node tests/etat.js"
+    "etat": "node tests/etat.js",
+    "captures": "node tests/captures.js"
   },
   "devDependencies": {
     "eslint": "^9.39.5",

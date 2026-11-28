@@ -1,6 +1,52 @@
 # Orion, centre d'opérations
 
-Jeu 4X spatial automatique pour la BUSY Bar, avec un tableau de bord web de configuration. La barre (72x16 LED) affiche la partie et pose les décisions ; la page règle la doctrine des unités. Pour l'instant tout tourne dans la page, où la barre est simulée dans un canevas.
+Un jeu 4X spatial qui se joue presque tout seul, pensé pour la [BUSY Bar](https://docs.busy.app) de Flipper Devices : une barre de 72 x 16 LED posée sur le bureau, une molette et deux boutons. La Ligue d'Orion explore, colonise, commerce et se bat selon une doctrine réglée à l'avance ; la barre montre la partie et pose de temps en temps une question. Une partie dure une demi-journée.
+
+![Tableau de bord et barre simulée](docs/images/tableau-de-bord.png)
+
+Pour l'instant tout tourne dans une page web, où la barre est simulée pixel pour pixel. Le portage sur l'appareil est en préparation.
+
+## Jouer
+
+Ouvrir `index.html` dans un navigateur. C'est un fichier unique, sans installation ni connexion réseau ; la partie est enregistrée dans le navigateur et continue pendant les absences.
+
+- Flèches gauche et droite : la molette. Entrée : le clic. Espace : Start/Pause. Échap : Back.
+- Un tutoriel en 14 étapes s'ouvre à la première visite.
+- La vitesse « bureau » avance d'un cycle toutes les 10 secondes ; le mode discret n'allume la barre que pour les alertes importantes et les décisions.
+
+## La barre
+
+Cinq vues tournent en boucle, et la molette permet de s'y promener.
+
+| Carte de la galaxie connue | Zoom sur un système |
+|---|---|
+| ![Vue Carte](docs/images/barre-carte.png) | ![Vue Système](docs/images/barre-systeme.png) |
+| **Troupes par type et par état** | **Ressources** |
+| ![Vue Troupes](docs/images/barre-troupes.png) | ![Vue Ressources](docs/images/barre-ressources.png) |
+| **Une décision à prendre** | **Une alerte importante** |
+| ![Décision](docs/images/barre-decision.png) | ![Alerte](docs/images/barre-alerte.png) |
+
+Les décisions se prennent sur la barre, jamais sur la page : chacune affiche d'abord ses fiches de contexte, puis la question. Sans réponse, un choix par défaut s'applique. Vingt et une situations existent, du convoi menacé à l'armada de fin de partie.
+
+## Le tableau de bord
+
+La page règle le comportement automatique des unités et montre ce qui se passe : synthèse et alertes, opérations, économie, renseignement, doctrine, statistiques, diplomatie, aide et journal.
+
+| Doctrine | Statistiques et frise de la partie |
+|---|---|
+| ![Doctrine](docs/images/doctrine.png) | ![Statistiques](docs/images/statistiques.png) |
+
+Elle reste utilisable sur un écran de téléphone.
+
+<img src="docs/images/mobile.png" alt="La page à 390 pixels de large" width="260">
+
+## Le jeu en bref
+
+- Quatre empires et des pirates dans une galaxie de 38 systèmes, différente à chaque graine et rejouable à l'identique.
+- Cinq types d'unités, chacun avec sa doctrine : explorateurs, extracteurs, gardes, assaut, constructeurs. Les unités qui survivent à trois engagements deviennent des vétérans nommés.
+- L'information vieillit : hors de son réseau, la Ligue ne sait d'un système que ce que le dernier rapport en disait.
+- Trois victoires possibles : domination, ascension scientifique, porte stellaire.
+- Une campagne : chaque victoire rend la galaxie suivante plus disputée.
 
 ## Organisation
 
@@ -25,6 +71,7 @@ npm run batterie     # 48 parties simulées, environ 15 s
 npm run parcours     # parcours de l'interface dans un navigateur, environ 45 s
 npm run rendu        # compare le rendu à sa référence
 npm run etat         # poids de l'état de jeu par partie (ajouter -- --appareil pour les limites de la barre)
+npm run captures     # reprend les captures d'écran de ce README dans docs/images/
 node tests/golden.js --ecrire   # régénère golden.json après un changement de règle
 node tests/rendu.js --ecrire    # régénère la référence de rendu après un changement d'affichage
 node tests/batterie.js --niveau 3 --graines 24   # autre niveau de campagne, davantage de graines
