@@ -135,8 +135,11 @@
   "tutoriel 14": "c2fb7b96 2581ecde",
   "alerte": "6d496621",
   "libelleAlerte": "68caa6a8",
+  "reperes": "88b18aa",
   "finVictoire": "91eeb780",
+  "barreVictoire": "829e36bd",
   "finDefaite": "48e1927b",
+  "barreDefaite": "250caf68",
   "absence": "8b3f9964"
  }
 }

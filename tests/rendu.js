@@ -93,10 +93,16 @@ function empreintesCommunes(S) {
   S.ev(`${RAZ}; log('war', 'Hégémonie Vaar déclare la guerre à Ligue d\\'Orion.', [1, 0]); seeLogs()`);
   E.alerte = filmer(S, `barFrame(${PAS}); tt -= ${PAS}`, 30);
   E.libelleAlerte = html(S.el('vname').textContent);
-  S.ev(`${RAZ}; G.log.forEach(l => (l._s = 1)); G.winner = { e: 0, k: 'Porte stellaire', t: G.tick }`);
+  /* repères permanents : guerre en cours et décision reportée avec Back */
+  S.ev(`${RAZ}; G.log.forEach(l => (l._s = 1)); G.emp[0].status[1] = G.emp[1].status[0] = 'guerre';
+        addDec('epave', { s: 5 }); G.log.forEach(l => (l._s = 1)); barFrame(0.1); backB(); setView(3); navT = 99`);
+  E.reperes = filmer(S, `barFrame(${PAS}); tt -= ${PAS}`, 12);
+  S.ev(`${RAZ}; G.dec = []; G.winner = { e: 0, k: 'Porte stellaire', t: G.tick }`);
   E.finVictoire = html(S.ev('endHTML()'));
-  S.ev(`G.winner = { e: 2, k: 'Domination', t: G.tick }`);
+  E.barreVictoire = filmer(S, `barFrame(${PAS}); tt -= ${PAS}`, 20);
+  S.ev(`${RAZ}; G.winner = { e: 2, k: 'Domination', t: G.tick }`);
   E.finDefaite = html(S.ev('endHTML()'));
+  E.barreDefaite = filmer(S, `barFrame(${PAS}); tt -= ${PAS}`, 20);
   S.ev(`AWAY = { sec: 4000, n: 1800, cap: true, d: 1234, c: -1, w: 2, l: 1, lu: 3, dec: 4, bn: 5 }`);
   E.absence = html(S.ev('awayHTML()'));
   return E;
