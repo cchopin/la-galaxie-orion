@@ -334,6 +334,9 @@ async function barreLaterale(page) {
   await page.locator('#tut [data-tut="x"]').first().click();
   /* mode discret : la barre passe en veille, puis revient */
   await page.locator('#speed [data-sp="0"]').click();
+  /* une décision en attente passe devant la veille : la file est vidée d'abord */
+  const enAttente = (await etat(page)).dec.map(d => d.id);
+  await page.evaluate(ids => ids.forEach(id => decide(id, 0)), enAttente);
   await fermerAlertes(page);
   await page.locator('#discBtn').click();
   for (let i = 0; i < 30 && !(await libelleBarre(page)).startsWith('Mode discret'); i++) {
