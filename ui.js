@@ -1285,7 +1285,8 @@ function unitRow(u) {
       '</b> <span class="mut mono">#' +
       u.id +
       '</span>' +
-      (u.eq ? ' ' + chip(EQ[u.eq], '#78d2be') : ''),
+      (u.eq ? ' ' + chip(EQ[u.eq], '#78d2be') : '') +
+      (u.vet ? ' ' + chip('Vétéran' + (u.name ? ' ' + u.name : ''), '#e8b450') : ''),
     esc(G.sys[u.loc].n),
     mission(u),
     chip(STN[state], STH[state]),
@@ -2284,6 +2285,8 @@ function statCombat(p, X) {
     [p.stats.lairs, 'Repaires détruits'],
     [X.sab, 'Sabotages réussis'],
     [X.sacked, 'Colonies mises à sac', X.sacked ? 'neg' : ''],
+    [units(p).filter(u => u.vet).length + ' / ' + X.vets, 'Vétérans en service / formés'],
+    [X.vetsLost, 'Vétérans perdus', X.vetsLost ? 'neg' : ''],
   ]);
   const kl = Object.keys(STAT_KILL)
     .filter(t => X.kill[t])
@@ -2580,6 +2583,10 @@ const AIDE = [
         "Nombre voulu par type d'unité. Les chantiers navals produisent le type le plus en retard sur sa cible. Avec la croissance automatique, les cibles montent quand le plafond monte.",
       ],
       ["Plafond d'effectif", '8 unités, plus 3 par colonie, plus 4 tous les deux niveaux de logistique.'],
+      [
+        'Vétéran',
+        "Une unité d'assaut ou un garde qui survit à trois engagements devient vétéran : +15 % de dégâts et +10 % de résistance. Les vétérans de la Ligue reçoivent un nom, visible dans Opérations ; leur promotion et leur perte sont annoncées sur la barre. Sur la vue Troupes, un point doré en haut à gauche d'une colonne signale qu'au moins un vétéran sert dans ce type.",
+      ],
       [
         'Amélioration',
         'Cinq niveaux par type. Chaque niveau donne +15 % de résistance, +5 % de vitesse, +15 % de dégâts pour les unités armées et +10 de soute pour les extracteurs.',

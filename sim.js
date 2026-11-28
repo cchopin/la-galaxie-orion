@@ -93,6 +93,10 @@ const PIRATE_PERIODE_DEBUT = 34, // cycles entre deux pillards par repaire
   REPAIRE_REAPPARITION = 80;
 /* unités et combat */
 const SEUIL_RETOUR_AU_COMBAT = 0.9, // part des points de vie à retrouver avant de quitter le repli
+  ENGAGEMENT_PAUSE = 8, // cycles sans tir qui closent un engagement
+  VETERAN_ENGAGEMENTS = 3, // engagements auxquels une unité armée doit survivre pour devenir vétéran
+  VETERAN_DEGATS = 0.15, // dégâts en plus d'un vétéran
+  VETERAN_PV = 0.1, // points de vie en plus d'un vétéran
   BONUS_TECH_COMBAT = 0.15, // par niveau d'Armement (dégâts) ou de Blindage (résistance)
   BONUS_AMELIORATION = 0.15, // résistance et dégâts par niveau d'amélioration
   VITESSE_BASE = 0.4,
@@ -669,6 +673,8 @@ function sx(e) {
     decAuto: 0,
     sab: 0,
     sacked: 0,
+    vets: 0,
+    vetsLost: 0,
   };
   if (!e.sx) e.sx = d;
   else for (const k in d) if (e.sx[k] == null) e.sx[k] = d[k];
@@ -730,6 +736,8 @@ const JALONS = [
   [/^Ligue d'Orion s'empare/, () => true, () => 'CONQUETE'],
   [/s'empare de .*\(Ligue d'Orion\)/, () => true, () => 'COLONIE PERDUE'],
   [/mise à sac/, involvesPlayer, () => 'MISE A SAC'],
+  [/devient vétéran/, () => sx(G.emp[0]).vets === 1, () => 'PREMIER VETERAN'],
+  [/ vétéran .* détruit/, () => true, () => 'VETERAN PERDU'],
   [/est anéanti/, () => true, m => 'CHUTE ' + shOf(m)],
   [/^Porte stellaire : phase/, () => true, m => 'PORTE PHASE ' + m.match(/phase (\d)/)[1]],
   [/^Porte stellaire de .* : phase [45]/, () => true, m => 'PORTE ' + shOf(m)],
@@ -1977,9 +1985,50 @@ function shotDamage(a, b) {
   const ea = G.emp[a.emp],
     eb = G.emp[b.emp];
   const atk =
-    UT[a.t].atk * (1 + BONUS_TECH_COMBAT * (ea.tech.arme || 0)) * (1 + BONUS_AMELIORATION * upk(ea, a.t));
+    UT[a.t].atk *
+    (1 + BONUS_TECH_COMBAT * (ea.tech.arme || 0)) *
+    (1 + BONUS_AMELIORATION * upk(ea, a.t)) *
+    (a.vet ? 1 + VETERAN_DEGATS : 1);
   const arm = UT[b.t].arm * (1 + BONUS_TECH_COMBAT * (eb.tech.blin || 0));
   return Math.max(DEGATS_MIN, atk * PART_ATTAQUE - arm * PART_BLINDAGE);
+}
+/* ---------- vétérans ----------
+   Une unité armée compte ses engagements : un tir après ENGAGEMENT_PAUSE cycles de calme en ouvre un nouveau.
+   Elle devient vétéran une fois le troisième terminé, si elle y a survécu */
+const PRENOMS = [
+  'Ilya',
+  'Maren',
+  'Soren',
+  'Anouk',
+  'Teo',
+  'Liv',
+  'Kael',
+  'Nora',
+  'Emil',
+  'Yuna',
+  'Oskar',
+  'Zia',
+];
+function noteFight(u) {
+  if (u.lf == null || G.tick - u.lf > ENGAGEMENT_PAUSE) u.nf = (u.nf || 0) + 1;
+  u.lf = G.tick;
+}
+const veteranFactor = u => (u.vet ? 1 + VETERAN_PV : 1);
+function promote(u, e) {
+  if (u.vet || (u.nf || 0) < VETERAN_ENGAGEMENTS || G.tick - u.lf <= ENGAGEMENT_PAUSE) return;
+  const ratio = u.hp / u.max;
+  u.vet = 1;
+  u.max *= 1 + VETERAN_PV;
+  u.hp = u.max * ratio;
+  sx(e).vets++;
+  if (e.id !== 0) return;
+  /* seuls les vétérans de la Ligue portent un nom : ce sont eux que le joueur suit */
+  u.name = pick(PRENOMS) + ' ' + pick(SYL1) + pick(SYL2);
+  log(
+    'war',
+    UT[u.t].n + ' ' + u.name + ' devient vétéran après ' + VETERAN_ENGAGEMENTS + ' engagements.',
+    [0],
+  );
 }
 function unitsFire(us, loc) {
   let fought = false;
@@ -1991,6 +2040,7 @@ function unitsFire(us, loc) {
       dmg = shotDamage(a, b);
     b.hp -= dmg;
     fought = true;
+    noteFight(a);
     if (a.emp === 0) {
       sx(G.emp[0]).dmgO += dmg;
       engT(loc);
@@ -2070,7 +2120,7 @@ function engClose() {
   const X = sx(G.emp[0]);
   for (const loc in X.eng) {
     const g = X.eng[loc];
-    if (g.last > G.tick - 8) continue;
+    if (g.last > G.tick - ENGAGEMENT_PAUSE) continue;
     delete X.eng[loc];
     const r = g.k > g.l ? 'v' : g.l > g.k ? 'd' : 'n';
     if (r === 'v') X.won++;
@@ -2099,7 +2149,8 @@ function killStats(b, a) {
   if (b.t === 'ext' && b.cargo > 0) victim.stats.lost += b.cargo;
 }
 function lossMessage(b, a) {
-  const kind = UT[b.t].n + (b.t === 'exp' ? ' ' + EQ[b.eq].toLowerCase() : ''),
+  const kind =
+      UT[b.t].n + (b.t === 'exp' ? ' ' + EQ[b.eq].toLowerCase() : '') + (b.name ? ' vétéran ' + b.name : ''),
     by = a ? ' par ' + (a.emp === 4 ? 'des pirates' : G.emp[a.emp].n) : ' par les défenses',
     lostCargo = b.t === 'ext' && b.cargo > 0;
   return (
@@ -2113,6 +2164,7 @@ function lossMessage(b, a) {
 }
 function kill(b, a) {
   killStats(b, a);
+  if (b.vet) sx(G.emp[b.emp]).vetsLost++;
   if (b.emp === 0) log('war', lossMessage(b, a), [0]);
   else if (a && a.emp === 0 && b.emp !== 4)
     log('war', UT[b.t].n + ' de ' + G.emp[b.emp].n + ' détruit à ' + G.sys[b.loc].n + '.', [0, b.emp]);
@@ -3164,7 +3216,11 @@ function buyUp(e, t, manual) {
   e.up[t]++;
   for (const u of units(e, t)) {
     const r = u.hp / u.max;
-    u.max = UT[t].hp * (1 + BONUS_TECH_COMBAT * e.tech.blin) * (1 + BONUS_AMELIORATION * e.up[t]);
+    u.max =
+      UT[t].hp *
+      (1 + BONUS_TECH_COMBAT * e.tech.blin) *
+      (1 + BONUS_AMELIORATION * e.up[t]) *
+      veteranFactor(u);
     u.hp = u.max * r;
   }
   if (e.id === 0) log('sci', 'Amélioration : ' + UT[t].np.toLowerCase() + ' niveau ' + e.up[t] + '.', [0]);
@@ -3390,6 +3446,7 @@ function runEmpire(e) {
   const AI = { exp: aiExp, ext: aiExt, ass: aiAss, bld: aiBld };
   for (const u of units(e)) {
     u.age++;
+    if (u.nf) promote(u, e);
     if (AI[u.t]) AI[u.t](u, e);
   }
   groupAssault(e);

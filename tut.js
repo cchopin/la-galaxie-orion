@@ -65,7 +65,7 @@ const TUT = [
   {
     t: "L'assaut",
     v: 'u:ass',
-    h: '<p>La force de frappe. Les unités attendent d\'être assez nombreuses puis partent en groupe sur une cible <b>observée récemment</b> : sans explorateurs, pas de cible.</p><p>En temps de paix, elles chassent les pirates et leurs repaires.</p><p class="tq">Réglages : cible prioritaire, taille minimale du groupe, seuil de repli.</p>',
+    h: '<p>La force de frappe. Les unités attendent d\'être assez nombreuses puis partent en groupe sur une cible <b>observée récemment</b> : sans explorateurs, pas de cible.</p><p>Une unité d\'assaut ou un garde qui survit à trois engagements devient <b>vétéran</b> : plus résistant, plus dangereux, et la Ligue lui donne un nom.</p><p>En temps de paix, elles chassent les pirates et leurs repaires.</p><p class="tq">Réglages : cible prioritaire, taille minimale du groupe, seuil de repli.</p>',
     u: 'ass',
   },
   {

@@ -513,6 +513,7 @@ function vTroops() {
       bl = p.build.some(b => b.t === t);
     spr(x0 + 4, 0, UICO[t], { a: [200, 210, 230] });
     if (bl) px(x0 + 11, 0, [255, 190, 80], 0.5 + 0.5 * Math.sin(tt * 6));
+    if (us.some(u => u.vet)) px(x0, 0, [255, 215, 90]);
     const n = '' + us.length;
     big(x0 + Math.round((12 - bigW(n)) / 2), 6, n, us.length < q ? [255, 200, 120] : [255, 255, 255]);
     const st = {};

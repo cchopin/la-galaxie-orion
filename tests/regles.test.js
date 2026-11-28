@@ -646,6 +646,80 @@ test('campagne : la même graine donne la même galaxie à tous les niveaux', ()
   assert.equal(plan(a), plan(b));
 });
 
+/* ---------- vétérans ---------- */
+test('vétéran : promu après trois engagements terminés, pas avant ni en plein combat', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    u = S.units(p, 'ass')[0],
+    note = S.ev('noteFight'),
+    promote = S.ev('promote');
+  const engagement = debut => {
+    for (let t = debut; t < debut + 4; t++) {
+      S.G.tick = t;
+      note(u);
+    }
+  };
+  engagement(10);
+  assert.equal(u.nf, 1, 'quatre tirs rapprochés ne font qu’un engagement');
+  engagement(40);
+  S.G.tick = 60;
+  promote(u, p);
+  assert.ok(!u.vet, 'deux engagements ne suffisent pas');
+  engagement(80);
+  S.G.tick = 85;
+  promote(u, p);
+  assert.ok(!u.vet, 'le troisième engagement n’est pas terminé');
+  const max = u.max;
+  u.hp = max / 2;
+  S.G.tick = 95;
+  promote(u, p);
+  assert.equal(u.vet, 1);
+  proche(u.max, max * 1.1, 'résistance');
+  proche(u.hp, u.max / 2, 'état conservé');
+  assert.match(u.name, /^[A-Z][a-z]+ [A-Z][a-z]+$/);
+  assert.equal(S.sx(p).vets, 1);
+  assert.ok(S.G.log[0].m.includes(u.name + ' devient vétéran après 3 engagements'));
+  assert.equal(S.G.jalons[S.G.jalons.length - 1].s, 'PREMIER VETERAN');
+  promote(u, p);
+  assert.equal(S.sx(p).vets, 1, 'une seule promotion');
+});
+
+test('vétéran : +15 % de dégâts, bonus conservé après une amélioration, perte annoncée par son nom', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    u = S.units(p, 'ass')[0],
+    cible = S.units(S.G.emp[1], 'gar')[0],
+    tir = () => S.ev('shotDamage')(u, cible);
+  const avant = tir();
+  Object.assign(u, { nf: 3, lf: 0 });
+  S.G.tick = 20;
+  S.ev('promote')(u, p);
+  const atk = S.UT.ass.atk,
+    arm = S.UT.gar.arm;
+  proche(avant, atk * 0.6 - arm * 0.4, 'dégâts de base');
+  proche(tir(), atk * 1.15 * 0.6 - arm * 0.4, 'dégâts du vétéran');
+  Object.assign(p.res, { metal: 300, energie: 300, credits: 300 });
+  S.buyUp(p, 'ass', true);
+  proche(u.max, S.UT.ass.hp * 1.15 * 1.1, 'résistance après amélioration');
+  u.dead = 1;
+  S.kill(u, null);
+  assert.ok(S.G.log[0].m.startsWith('Assaut vétéran ' + u.name + ' détruit à '), S.G.log[0].m);
+  assert.equal(S.sx(p).vetsLost, 1);
+});
+
+test('vétéran : un rival promu n’a pas de nom et n’alimente pas le journal', () => {
+  const S = fresh(),
+    o = S.G.emp[1],
+    u = S.units(o, 'ass')[0],
+    lignes = S.G.log.length;
+  Object.assign(u, { nf: 3, lf: 0 });
+  S.G.tick = 20;
+  S.ev('promote')(u, o);
+  assert.equal(u.vet, 1);
+  assert.equal(u.name, undefined);
+  assert.equal(S.G.log.length, lignes);
+});
+
 /* ---------- frise de la partie ---------- */
 test('jalons : le départ, puis les faits marquants qui concernent la Ligue', () => {
   const S = fresh(),

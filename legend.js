@@ -202,6 +202,7 @@ const LEG = {
       [led(['w...w', 'wwwww', 'wwwww', 'wwwww', '.w.w.'], B), 'Extracteurs', 'Icône en conteneur.'],
       [led(['yyy', '..y', '.y.'], B), 'Nombre en orange', 'Effectif sous la cible fixée dans Doctrine.'],
       [led(['o'], B), 'Point orange en haut à droite', 'Une unité de ce type est en construction.'],
+      [led(['y'], B), 'Point doré en haut à gauche', 'Au moins un vétéran sert dans ce type.'],
       [
         led(['rlloosss'], { r: '#ff5046', l: '#ff78aa', o: '#ffbe50', s: '#6e7387' }).replace(
           /fill="#6e7387"/,

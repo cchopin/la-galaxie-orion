@@ -351,3 +351,21 @@ Changement : un ordonnanceur pose une situation d'ambiance dès que 120 cycles s
 | Grève au chantier | 9 | 1 % |
 
 Effet sur le reste, niveau 0 : victoires domination 18, porte 16, ascension 14 ; Ligue 19 victoires sur 48, Vaar 17, Guilde 12 ; constructeurs inactifs 42 % ; partie médiane de 1 899 cycles ; aucun écart d'invariant. La grève est rare parce qu'elle demande un chantier en cours au moment où l'ordonnanceur se déclenche.
+
+### Idées retenues : mode discret, frise, vétérans
+
+Le mode discret et la frise ne touchent pas à la simulation : `golden.json` est resté identique pour ces deux changements. La frise ajoute environ 2 Ko à la sauvegarde (21 jalons sur une partie de 1 939 cycles, 60 au plus).
+
+Vétérans : une unité d'assaut ou un garde qui survit à trois engagements gagne 15 % de dégâts et 10 % de résistance, pour tous les empires ; seuls ceux de la Ligue portent un nom. Sur six parties, la Ligue forme 4,7 vétérans par partie en moyenne.
+
+| Mesure, niveau 0, 48 parties | Avant les vétérans | Après |
+|---|---|---|
+| Types de victoire | Domination 18, porte 16, ascension 14 | Porte 22, ascension 16, domination 10 |
+| Vainqueurs | Ligue 19, Vaar 17, Guilde 12 | Ligue 24, Guilde 12, Vaar 11, Lumen 1 |
+| Cycle de fin médian | 1 899 | 1 921 |
+| Plus long creux sans décision | 120 | 120 |
+| Décisions pour 1 000 cycles | 13,9 | 14,1 |
+| Constructeurs inactifs | 42 % | 43 % |
+| Invariants | aucun écart | aucun écart |
+
+Les trois voies de victoire restent dans leurs cibles (porte 46 %, ascension 33 %, domination 21 %). Le recul de la domination profite surtout aux défenseurs : les gardes vétérans tiennent mieux les colonies. L'écart est de l'ordre du bruit observé d'une batterie à l'autre sur 48 parties.
