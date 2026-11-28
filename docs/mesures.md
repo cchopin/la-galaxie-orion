@@ -232,3 +232,44 @@ Trois infrastructures que les constructeurs bâtissent dans les colonies quand l
 Lecture : les constructeurs restent très occupés pendant les 400 premiers cycles puis travaillent par à-coups jusqu'à la fin, au rythme du métal disponible. Les infrastructures prennent une part des excédents qui allait à la porte stellaire, ce qui allonge les parties de 18 % et ouvre la voie de l'ascension : les laboratoires la rendent accessible à la Ligue (8 victoires) comme à la Guilde (7). Le profil actif reste le moins efficace sur ce point (53 %), parce qu'il gagne souvent par l'ascension après avoir tout bâti.
 
 Premier essai écarté : sans coût croissant, toutes les infrastructures étaient bâties avant le cycle 900 et l'inactivité ne descendait qu'à 60 %.
+
+### Point 1 : variété des victoires
+
+Constat de départ, mesuré après le point 4 : en fin de partie, l'empire de tête ne tenait en médiane que 70 % des systèmes exigés pour la domination, alors que l'ascension était à 94 % et la porte à 100 %. La domination était hors d'atteinte sans guerre totale.
+
+Changements : la domination demande la moitié des systèmes (19 sur 38, au lieu de 23) tenue 200 cycles de suite, avec un compte à rebours annoncé à tous et remis à zéro si l'empire repasse sous le seuil. Une colonie coûte 50 % de plus par colonie déjà possédée au-delà de la troisième.
+
+| Mesure | Départ | Après le point 4 | Après le point 1 | Cible |
+|---|---|---|---|---|
+| Porte stellaire | 44 (92 %) | 27 (56 %) | 20 (42 %) | 55 % au plus |
+| Domination | 3 (6 %) | 4 (8 %) | 16 (33 %) | 20 % au moins |
+| Ascension | 1 (2 %) | 17 (35 %) | 12 (25 %) | 15 % au moins |
+| Vainqueurs | Ligue 25, Guilde 16, Lumen 4, Vaar 3 | Ligue 21, Guilde 16, Vaar 8, Lumen 3 | Ligue 22, Vaar 14, Guilde 12, Lumen 0 | |
+| Rang final de la Ligue | 1er 21, 2e 16, 3e 10, 4e 1 | 1er 21, 2e 16, 3e 11 | 1er 21, 2e 18, 3e 8, 4e 1 | |
+| Cycle de fin, médiane (min à max) | 1 636 (809 à 2 664) | 1 929 (770 à 2 601) | 1 894 (785 à 2 292) | |
+| Guerres déclarées par partie | | 4,5 | 6 | |
+| Constructeurs inactifs | 92 % | 47 % | 44 % | 50 % au plus |
+
+| Profil | Victoires de la Ligue | Types de victoire de la partie |
+|---|---|---|
+| Défaut | 4 sur 12 | Porte 6, domination 4, ascension 2 |
+| Agressif | 9 sur 12 | Domination 7, ascension 3, porte 2 |
+| Passif | 5 sur 12 | Porte 8, domination 2, ascension 2 |
+| Actif | 4 sur 12 | Ascension 5, porte 4, domination 3 |
+
+Lecture : les trois voies sont maintenant crédibles et chaque personnalité a la sienne. Les dominations viennent de l'Hégémonie Vaar, par la guerre, et de la Ligue quand sa doctrine est agressive ; la Guilde gagne par la porte et l'ascension.
+
+Variantes écartées :
+
+| Variante | Résultat | Raison du rejet |
+|---|---|---|
+| Seuil à 50 % seul | Porte 20, domination 15, ascension 13 | Une partie gagnée au cycle 251 par simple course à la colonisation, sans contact avec un rival |
+| Seuil à 50 % et porte 28 % plus chère | Ascension 25, domination 14, porte 9 | La porte devient marginale |
+| Seuil à 50 %, surcoût de 20 % par colonie | Porte 20, ascension 15, domination 13 | Partie la plus courte au cycle 521 |
+| Seuil à 50 %, tenue de 150 cycles | Porte 23, ascension 14, domination 11 | Partie la plus courte au cycle 401 |
+
+Points à surveiller dans la suite :
+
+- Le Chœur Lumen ne gagne plus aucune partie. Sa personnalité défensive n'a pas de voie propre depuis que la porte n'est plus dominante ; à traiter avec le point 2.
+- Le profil actif ne gagne que 4 parties sur 12, moins que le profil agressif (9). Répondre aux décisions ne paie pas assez face à une doctrine offensive.
+- Le coût de la porte n'a pas eu besoin de changer : les infrastructures absorbent déjà une part des excédents.

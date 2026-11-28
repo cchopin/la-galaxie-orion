@@ -77,7 +77,10 @@ const COUT_AMELIORATION = { metal: 140, energie: 70, credits: 50 }, // multipli�
   PORTE_RIVAUX_MIN = 0.85,
   RESERVE_PAR_DEFAUT = 0.65, // réserve protégée, en part du plafond de stock
   RESERVE_MODE_PORTE = 0.35,
-  PART_DOMINATION = 0.6; // part des systèmes à posséder
+  PART_DOMINATION = 0.5, // part des systèmes à posséder
+  DOMINATION_TENUE = 200, // cycles pendant lesquels cette part doit être tenue sans interruption
+  COLONIE_SURCOUT = 0.5, // coût d'une colonie en plus par colonie déjà possédée
+  COLONIES_SANS_SURCOUT = 3; // premières colonies au prix de base
 /* pirates */
 const PIRATE_PERIODE_DEBUT = 34, // cycles entre deux pillards par repaire
   PIRATE_PERIODE_MIN = 18,
@@ -796,10 +799,12 @@ const maxUnits = e =>
    chantier d'une infrastructure sont multipliés par ce rang ; les autres bâtiments gardent leur prix */
 const INFRA_KEYS = { entrepot: 'ent', habitat: 'hab', labo: 'labo' };
 const buildRank = (building, s) => (INFRA_KEYS[building] ? (s.bld[INFRA_KEYS[building]] || 0) + 1 : 1);
-function buildCost(building, s) {
-  const rank = buildRank(building, s),
+/* une colonie coûte plus cher à mesure que l'empire s'étend, au-delà des premières */
+const colonyFactor = e => 1 + COLONIE_SURCOUT * Math.max(0, own(e).length - COLONIES_SANS_SURCOUT);
+function buildCost(building, s, e) {
+  const factor = building === 'colonie' && e ? colonyFactor(e) : buildRank(building, s),
     cost = {};
-  for (const res in BLD[building].c) cost[res] = BLD[building].c[res] * rank;
+  for (const res in BLD[building].c) cost[res] = Math.round(BLD[building].c[res] * factor);
   return cost;
 }
 /* infrastructures d'une colonie et niveau qui en découle (1 à 3) */
@@ -1560,7 +1565,7 @@ function bldRepair(u, e, s) {
 /* paie le bâtiment à l'arrivée ; abandonne après 15 cycles d'attente. Renvoie vrai quand le chantier peut avancer */
 function bldPay(u, e, s) {
   const rank = buildRank(u.m.b, s),
-    lack = pay(e, buildCost(u.m.b, s), 'batiments');
+    lack = pay(e, buildCost(u.m.b, s, e), 'batiments');
   if (lack) {
     rep(e, 'bld', false, BLD[u.m.b].n + ' à ' + s.n + ' en attente : ' + lack);
     u.m.wait = (u.m.wait || 0) + 1;
@@ -2863,8 +2868,24 @@ function clampStocks() {
       }
     }
 }
+const dominationNeed = () => Math.ceil(G.sys.length * PART_DOMINATION);
+/* cycles consécutifs passés au-dessus du seuil de domination ; le début et la fin du compte à rebours sont annoncés */
+function holdDomination(e) {
+  const before = e.domT || 0;
+  e.domT = own(e).length >= dominationNeed() ? before + 1 : 0;
+  if (e.domT === 1 && DOMINATION_TENUE > 0)
+    log(
+      'evt',
+      e.n + ' domine la galaxie : victoire dans ' + DOMINATION_TENUE + ' cycles si rien ne change.',
+      [e.id],
+    );
+  else if (!e.domT && before > 1) log('evt', e.n + ' ne domine plus la galaxie.', [e.id]);
+  return e.domT;
+}
+/* cycles restants avant la victoire par domination d'un empire, ou null s'il ne domine pas */
+const dominationLeft = e => (e.domT ? Math.max(0, DOMINATION_TENUE + 1 - e.domT) : null);
 function victoryOf(e) {
-  if (own(e).length >= Math.ceil(G.sys.length * PART_DOMINATION)) return 'Domination';
+  if (holdDomination(e) > DOMINATION_TENUE) return 'Domination';
   if (TECH.every(t => e.tech[t.k] >= TMAX)) return 'Ascension';
   if (e.gate.ph >= GATE.length) return 'Porte stellaire';
   return null;
@@ -2951,6 +2972,12 @@ export {
   threatAt,
   objActive,
   victoryOf,
+  dominationNeed,
+  dominationLeft,
+  buildCost,
+  colonyLevel,
+  popCap,
+  NIVEAUX_COLONIE,
   sx,
 };
 /*EXPORTS-END*/

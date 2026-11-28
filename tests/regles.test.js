@@ -538,16 +538,51 @@ test('campagne : la même graine donne la même galaxie à tous les niveaux', ()
 });
 
 /* ---------- victoires ---------- */
-test('victoire par domination à 60 % des systèmes', () => {
+test('victoire par domination : la moitié des systèmes, tenue 200 cycles de suite', () => {
   const S = fresh(),
-    seuil = Math.ceil(S.G.sys.length * 0.6),
+    p = S.G.emp[0],
+    seuil = Math.ceil(S.G.sys.length * 0.5),
     libres = S.G.sys.filter(s => s.owner === null);
+  assert.equal(seuil, 19);
   for (const s of libres.slice(0, seuil - 2)) Object.assign(s, { owner: 0, pop: 1, def: 1 });
   S.ev('checkEnd()');
-  assert.equal(S.G.winner, null);
+  assert.equal(p.domT, 0, 'sous le seuil, pas de compte à rebours');
   Object.assign(libres[seuil - 2], { owner: 0, pop: 1, def: 1 });
+  for (let i = 0; i < 200; i++) S.ev('checkEnd()');
+  assert.equal(S.G.winner, null);
+  assert.equal(S.ev('dominationLeft')(p), 1);
+  assert.ok(S.G.log.some(l => /domine la galaxie : victoire dans 200 cycles/.test(l.m)));
   S.ev('checkEnd()');
   assert.deepEqual({ ...S.G.winner }, { e: 0, k: 'Domination', t: 0 });
+});
+
+test('domination : repasser sous le seuil remet le compte à rebours à zéro', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    libres = S.G.sys.filter(s => s.owner === null);
+  for (const s of libres.slice(0, 18)) Object.assign(s, { owner: 0, pop: 1, def: 1 });
+  for (let i = 0; i < 150; i++) S.ev('checkEnd()');
+  assert.equal(p.domT, 150);
+  libres[0].owner = null;
+  S.ev('checkEnd()');
+  assert.equal(p.domT, 0);
+  assert.equal(S.ev('dominationLeft')(p), null);
+  assert.ok(S.G.log.some(l => /ne domine plus/.test(l.m)));
+  libres[0].owner = 0;
+  for (let i = 0; i < 200; i++) S.ev('checkEnd()');
+  assert.equal(S.G.winner, null, 'le compte repart de zéro');
+});
+
+test('colonies : prix de base pour les trois premières, +50 % par colonie au-delà', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    cost = () => ({ ...S.ev('buildCost')('colonie', null, p) }),
+    libres = S.G.sys.filter(s => s.owner === null);
+  assert.deepEqual(cost(), { metal: 80, energie: 20, credits: 30 });
+  libres.slice(0, 2).forEach(s => (s.owner = 0));
+  assert.deepEqual(cost(), { metal: 80, energie: 20, credits: 30 }, 'trois colonies');
+  libres.slice(2, 4).forEach(s => (s.owner = 0));
+  assert.deepEqual(cost(), { metal: 160, energie: 40, credits: 60 }, 'cinq colonies');
 });
 
 test('victoire par ascension quand les six domaines sont au niveau 6', () => {

@@ -238,7 +238,10 @@ const COUT_AMELIORATION = { metal: 140, energie: 70, credits: 50 }, // multipli�
   PORTE_RIVAUX_MIN = 0.85,
   RESERVE_PAR_DEFAUT = 0.65, // réserve protégée, en part du plafond de stock
   RESERVE_MODE_PORTE = 0.35,
-  PART_DOMINATION = 0.6; // part des systèmes à posséder
+  PART_DOMINATION = 0.5, // part des systèmes à posséder
+  DOMINATION_TENUE = 200, // cycles pendant lesquels cette part doit être tenue sans interruption
+  COLONIE_SURCOUT = 0.5, // coût d'une colonie en plus par colonie déjà possédée
+  COLONIES_SANS_SURCOUT = 3; // premières colonies au prix de base
 /* pirates */
 const PIRATE_PERIODE_DEBUT = 34, // cycles entre deux pillards par repaire
   PIRATE_PERIODE_MIN = 18,
@@ -957,10 +960,12 @@ const maxUnits = e =>
    chantier d'une infrastructure sont multipliés par ce rang ; les autres bâtiments gardent leur prix */
 const INFRA_KEYS = { entrepot: 'ent', habitat: 'hab', labo: 'labo' };
 const buildRank = (building, s) => (INFRA_KEYS[building] ? (s.bld[INFRA_KEYS[building]] || 0) + 1 : 1);
-function buildCost(building, s) {
-  const rank = buildRank(building, s),
+/* une colonie coûte plus cher à mesure que l'empire s'étend, au-delà des premières */
+const colonyFactor = e => 1 + COLONIE_SURCOUT * Math.max(0, own(e).length - COLONIES_SANS_SURCOUT);
+function buildCost(building, s, e) {
+  const factor = building === 'colonie' && e ? colonyFactor(e) : buildRank(building, s),
     cost = {};
-  for (const res in BLD[building].c) cost[res] = BLD[building].c[res] * rank;
+  for (const res in BLD[building].c) cost[res] = Math.round(BLD[building].c[res] * factor);
   return cost;
 }
 /* infrastructures d'une colonie et niveau qui en découle (1 à 3) */
@@ -1721,7 +1726,7 @@ function bldRepair(u, e, s) {
 /* paie le bâtiment à l'arrivée ; abandonne après 15 cycles d'attente. Renvoie vrai quand le chantier peut avancer */
 function bldPay(u, e, s) {
   const rank = buildRank(u.m.b, s),
-    lack = pay(e, buildCost(u.m.b, s), 'batiments');
+    lack = pay(e, buildCost(u.m.b, s, e), 'batiments');
   if (lack) {
     rep(e, 'bld', false, BLD[u.m.b].n + ' à ' + s.n + ' en attente : ' + lack);
     u.m.wait = (u.m.wait || 0) + 1;
@@ -3024,8 +3029,24 @@ function clampStocks() {
       }
     }
 }
+const dominationNeed = () => Math.ceil(G.sys.length * PART_DOMINATION);
+/* cycles consécutifs passés au-dessus du seuil de domination ; le début et la fin du compte à rebours sont annoncés */
+function holdDomination(e) {
+  const before = e.domT || 0;
+  e.domT = own(e).length >= dominationNeed() ? before + 1 : 0;
+  if (e.domT === 1 && DOMINATION_TENUE > 0)
+    log(
+      'evt',
+      e.n + ' domine la galaxie : victoire dans ' + DOMINATION_TENUE + ' cycles si rien ne change.',
+      [e.id],
+    );
+  else if (!e.domT && before > 1) log('evt', e.n + ' ne domine plus la galaxie.', [e.id]);
+  return e.domT;
+}
+/* cycles restants avant la victoire par domination d'un empire, ou null s'il ne domine pas */
+const dominationLeft = e => (e.domT ? Math.max(0, DOMINATION_TENUE + 1 - e.domT) : null);
 function victoryOf(e) {
-  if (own(e).length >= Math.ceil(G.sys.length * PART_DOMINATION)) return 'Domination';
+  if (holdDomination(e) > DOMINATION_TENUE) return 'Domination';
   if (TECH.every(t => e.tech[t.k] >= TMAX)) return 'Ascension';
   if (e.gate.ph >= GATE.length) return 'Porte stellaire';
   return null;
@@ -3688,7 +3709,23 @@ function alertRivals(p, A) {
   for (const o of majors()) {
     if (o.id === 0 || !p.contact[o.id]) continue;
     const n = own(o).length;
-    if (o.gate.ph >= 3)
+    if (o.domT)
+      A.push([
+        'ko',
+        o.n + ' domine la galaxie',
+        n +
+          ' systèmes tenus. Victoire dans ' +
+          dominationLeft(o) +
+          ' cycles si elle garde ' +
+          dominationNeed() +
+          ' systèmes : il faut lui en reprendre ou gagner avant.',
+        p.dip.war === 'jamais'
+          ? fix('Autoriser la guerre contre un voisin plus faible', () => {
+              p.dip.war = 'opportuniste';
+            })
+          : null,
+      ]);
+    else if (o.gate.ph >= 3)
       A.push([
         'ko',
         o.n + ' approche de la victoire',
@@ -3703,7 +3740,7 @@ function alertRivals(p, A) {
             })
           : null,
       ]);
-    else if (n >= Math.ceil(N * 0.45))
+    else if (n >= Math.ceil(N * PART_DOMINATION * 0.8))
       A.push([
         'ko',
         o.n + ' approche de la domination',
@@ -3894,8 +3931,6 @@ const alertHTML = () => {
 function objHTML() {
   const p = P(),
     act = objActive(p),
-    N = G.sys.length,
-    tl = TECH.reduce((a, t) => a + p.tech[t.k], 0),
     fmtR_ = o =>
       Object.entries(o.r)
         .map(([k, v]) => '+' + v + ' ' + RL[k].toLowerCase())
@@ -3919,11 +3954,6 @@ function objHTML() {
       );
     })
     .join('');
-  const V = [
-    ['Domination', own(p).length, Math.ceil(N * PART_DOMINATION), 'systèmes'],
-    ['Ascension', tl, TMAX * TECH.length, 'niveaux de recherche'],
-    ['Porte stellaire', p.gate.ph, GATE.length, 'phases'],
-  ];
   return (
     '<ul class="obj">' +
     rows +
@@ -3931,7 +3961,28 @@ function objHTML() {
     (p.od || []).length +
     ' objectifs atteints sur ' +
     OBJ.length +
-    '.</p><h4 class="lgt">Conditions de victoire (une seule suffit)</h4><div class="vic">' +
+    '.</p>' +
+    victoryHTML(p)
+  );
+}
+/* avancement de la Ligue sur chacune des trois voies de victoire */
+function victoryHTML(p) {
+  const levels = TECH.reduce((a, t) => a + p.tech[t.k], 0);
+  const V = [
+    [
+      'Domination',
+      own(p).length,
+      dominationNeed(),
+      'systèmes, à tenir ' +
+        DOMINATION_TENUE +
+        ' cycles' +
+        (p.domT ? ' (encore ' + dominationLeft(p) + ')' : ''),
+    ],
+    ['Ascension', levels, TMAX * TECH.length, 'niveaux de recherche'],
+    ['Porte stellaire', p.gate.ph, GATE.length, 'phases'],
+  ];
+  return (
+    '<h4 class="lgt">Conditions de victoire (une seule suffit)</h4><div class="vic">' +
     V.map(
       ([n, v, m, u]) =>
         '<div><b>' +
@@ -4479,6 +4530,7 @@ function couts() {
       ["Soute d'un extracteur", extCap(p) + ' unités'],
       ['Prochain niveau de recherche', p.cur ? tcost(p.tech[p.cur]) + ' cristaux' : '-'],
       ['Guerre / traité', GUERRE_COUT + ' / ' + TRAITE_COUT + ' crédits'],
+      ['Prochaine colonie', costText(buildCost('colonie', null, p))],
     ]) +
     '<div class="scroll">' +
     unitCosts +
@@ -5453,7 +5505,7 @@ const AIDE = [
     [
       [
         'Colonie',
-        "Système possédé. Elle produit un peu de métal, d'énergie, de cristaux et de crédits selon sa population, relève les plafonds de stock (+90 par ressource, +60 crédits) et le plafond d'effectif (+3 unités).",
+        "Système possédé. Elle produit un peu de métal, d'énergie, de cristaux et de crédits selon sa population, relève les plafonds de stock (+90 par ressource, +60 crédits) et le plafond d'effectif (+3 unités). Les trois premières colonies sont au prix de base ; chaque colonie déjà possédée au-delà renchérit la suivante de 50 %.",
       ],
       [
         'Niveau de colonie',
@@ -5561,7 +5613,10 @@ const AIDE = [
   [
     'Victoire et décisions',
     [
-      ['Domination', 'Posséder 60 % des systèmes de la galaxie.'],
+      [
+        'Domination',
+        "Posséder la moitié des systèmes de la galaxie et les garder 200 cycles de suite. Le compte à rebours est annoncé sur la barre et repart de zéro si l'empire repasse sous le seuil : reprendre une colonie au meneur suffit à l'interrompre.",
+      ],
       ['Ascension', 'Atteindre le niveau 6 dans les six domaines de recherche.'],
       [
         'Porte stellaire',
@@ -6818,7 +6873,7 @@ function seeLogs() {
         l.m,
       ) &&
         l.e.includes(0)) ||
-      /Victoire/.test(l.m);
+      /Victoire|domine la galaxie/.test(l.m);
     const imp = big_ || l.k === 'war' || (l.k === 'int' && /découverte/.test(l.m)) || /Percée/.test(l.m);
     if (!imp) continue;
     notifQ.push({ l, big: big_ });
@@ -6828,6 +6883,7 @@ function seeLogs() {
 let gap = 0;
 /* titre du carton d'une alerte importante : premier motif reconnu dans le message */
 const ALERT_TITLES = [
+  [/domine/, 'DOMINATION'],
   [/Objectif/, 'OBJECTIF'],
   [/Alerte :/, 'ALERTE'],
   [/Porte stellaire/, 'PORTE'],

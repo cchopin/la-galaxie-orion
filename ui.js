@@ -616,7 +616,23 @@ function alertRivals(p, A) {
   for (const o of majors()) {
     if (o.id === 0 || !p.contact[o.id]) continue;
     const n = own(o).length;
-    if (o.gate.ph >= 3)
+    if (o.domT)
+      A.push([
+        'ko',
+        o.n + ' domine la galaxie',
+        n +
+          ' systèmes tenus. Victoire dans ' +
+          dominationLeft(o) +
+          ' cycles si elle garde ' +
+          dominationNeed() +
+          ' systèmes : il faut lui en reprendre ou gagner avant.',
+        p.dip.war === 'jamais'
+          ? fix('Autoriser la guerre contre un voisin plus faible', () => {
+              p.dip.war = 'opportuniste';
+            })
+          : null,
+      ]);
+    else if (o.gate.ph >= 3)
       A.push([
         'ko',
         o.n + ' approche de la victoire',
@@ -631,7 +647,7 @@ function alertRivals(p, A) {
             })
           : null,
       ]);
-    else if (n >= Math.ceil(N * 0.45))
+    else if (n >= Math.ceil(N * PART_DOMINATION * 0.8))
       A.push([
         'ko',
         o.n + ' approche de la domination',
@@ -822,8 +838,6 @@ const alertHTML = () => {
 function objHTML() {
   const p = P(),
     act = objActive(p),
-    N = G.sys.length,
-    tl = TECH.reduce((a, t) => a + p.tech[t.k], 0),
     fmtR_ = o =>
       Object.entries(o.r)
         .map(([k, v]) => '+' + v + ' ' + RL[k].toLowerCase())
@@ -847,11 +861,6 @@ function objHTML() {
       );
     })
     .join('');
-  const V = [
-    ['Domination', own(p).length, Math.ceil(N * PART_DOMINATION), 'systèmes'],
-    ['Ascension', tl, TMAX * TECH.length, 'niveaux de recherche'],
-    ['Porte stellaire', p.gate.ph, GATE.length, 'phases'],
-  ];
   return (
     '<ul class="obj">' +
     rows +
@@ -859,7 +868,28 @@ function objHTML() {
     (p.od || []).length +
     ' objectifs atteints sur ' +
     OBJ.length +
-    '.</p><h4 class="lgt">Conditions de victoire (une seule suffit)</h4><div class="vic">' +
+    '.</p>' +
+    victoryHTML(p)
+  );
+}
+/* avancement de la Ligue sur chacune des trois voies de victoire */
+function victoryHTML(p) {
+  const levels = TECH.reduce((a, t) => a + p.tech[t.k], 0);
+  const V = [
+    [
+      'Domination',
+      own(p).length,
+      dominationNeed(),
+      'systèmes, à tenir ' +
+        DOMINATION_TENUE +
+        ' cycles' +
+        (p.domT ? ' (encore ' + dominationLeft(p) + ')' : ''),
+    ],
+    ['Ascension', levels, TMAX * TECH.length, 'niveaux de recherche'],
+    ['Porte stellaire', p.gate.ph, GATE.length, 'phases'],
+  ];
+  return (
+    '<h4 class="lgt">Conditions de victoire (une seule suffit)</h4><div class="vic">' +
     V.map(
       ([n, v, m, u]) =>
         '<div><b>' +
@@ -1407,6 +1437,7 @@ function couts() {
       ["Soute d'un extracteur", extCap(p) + ' unités'],
       ['Prochain niveau de recherche', p.cur ? tcost(p.tech[p.cur]) + ' cristaux' : '-'],
       ['Guerre / traité', GUERRE_COUT + ' / ' + TRAITE_COUT + ' crédits'],
+      ['Prochaine colonie', costText(buildCost('colonie', null, p))],
     ]) +
     '<div class="scroll">' +
     unitCosts +
@@ -2381,7 +2412,7 @@ const AIDE = [
     [
       [
         'Colonie',
-        "Système possédé. Elle produit un peu de métal, d'énergie, de cristaux et de crédits selon sa population, relève les plafonds de stock (+90 par ressource, +60 crédits) et le plafond d'effectif (+3 unités).",
+        "Système possédé. Elle produit un peu de métal, d'énergie, de cristaux et de crédits selon sa population, relève les plafonds de stock (+90 par ressource, +60 crédits) et le plafond d'effectif (+3 unités). Les trois premières colonies sont au prix de base ; chaque colonie déjà possédée au-delà renchérit la suivante de 50 %.",
       ],
       [
         'Niveau de colonie',
@@ -2489,7 +2520,10 @@ const AIDE = [
   [
     'Victoire et décisions',
     [
-      ['Domination', 'Posséder 60 % des systèmes de la galaxie.'],
+      [
+        'Domination',
+        "Posséder la moitié des systèmes de la galaxie et les garder 200 cycles de suite. Le compte à rebours est annoncé sur la barre et repart de zéro si l'empire repasse sous le seuil : reprendre une colonie au meneur suffit à l'interrompre.",
+      ],
       ['Ascension', 'Atteindre le niveau 6 dans les six domaines de recherche.'],
       [
         'Porte stellaire',
