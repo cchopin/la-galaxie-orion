@@ -5,7 +5,9 @@
     "build": "python3 build.py",
     "test": "node --test tests/sim.test.js",
     "lint": "eslint sim.js ui.js bar_base.js bar.js legend.js tut.js loop.js",
-    "format": "prettier --write *.js tests/*.js"
+    "format": "prettier --write *.js tests/*.js",
+    "batterie": "node tests/batterie.js",
+    "parcours": "node tests/parcours.js"
   },
   "devDependencies": {
     "eslint": "^9.39.5",

@@ -7,11 +7,13 @@ const EXPORTS =
   'newGame,tick,own,units,majors,UT,TYPES,RES,BLD,TECH,GATE,OBJ,DEC,maxUnits,stockCap,extCap,upCost,buyUp,' +
   'sx,decide,addDec,hostile,ally,combatPow,gateNeed,keepOf,setRel,spawn,kill,capture,surplus,gain,pay,score';
 
-function loadSim() {
+/* sondes : code facultatif exécuté après sim.js, dans le même contexte (instrumentation des outils de mesure) */
+function loadSim(sondes = '') {
   const src = fs.readFileSync(path.join(__dirname, '..', 'sim.js'), 'utf8');
   const ctx = { console, Math };
   vm.createContext(ctx);
-  vm.runInContext(src + `\nthis.S={${EXPORTS},get G(){return G},set G(v){G=v}};`, ctx);
+  vm.runInContext(src + '\n' + sondes + `\nthis.S={${EXPORTS},get G(){return G},set G(v){G=v}};`, ctx);
+  ctx.S.ctx = ctx;
   return ctx.S;
 }
 
