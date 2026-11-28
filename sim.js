@@ -16,7 +16,7 @@ const EFFECTIF_BASE = 8,
 /* production d'unités */
 const COLONIES_POUR_CHANTIER_BONUS = 6, // au-delà, un chantier actif de plus
   METAL_PAR_CYCLE_DE_CHANTIER = 8, // délai de construction = coût en métal / 8
-  POIDS_CROISSANCE = { exp: 2, ass: 3, gar: 3, bld: 2, ext: 4 }; // croissance automatique des cibles
+  POIDS_CROISSANCE = { exp: 2, ass: 3, gar: 3, bld: 1, ext: 4 }; // croissance automatique des cibles
 /* extraction, gisements et marché */
 const EXTRACTION_CADENCE = 5,
   EXTRACTION_PAR_NIVEAU = 0.2, // par niveau de recherche Extraction, extracteurs et stations
@@ -47,6 +47,18 @@ const REVENU_COLONIE = { credits: [0.2, 0.1], metal: [0.25, 0.05], energie: [0.4
   SOIN_COLONIE = 0.3,
   ENTRETIEN_PAR_UNITE = 0.12, // énergie par unité et par cycle
   FENETRE_FLUX = 20; // cycles de la moyenne des flux affichée
+/* infrastructures de colonie : entrepôt, habitat, laboratoire, et niveau de colonie qui en découle */
+const ENTREPOTS_MAX = 3, // par colonie
+  HABITATS_MAX = 3,
+  LABOS_MAX = 2,
+  STOCK_PAR_ENTREPOT = 50, // plafond de stock gagné par ressource
+  STOCK_CREDITS_PAR_ENTREPOT = 30,
+  POPULATION_PAR_HABITAT = 1, // population maximale gagnée
+  LABO_RECHERCHE = 0.25, // points de recherche par cycle et par laboratoire, sans cristaux
+  RESERVE_METAL_INFRA = 0.45, // part du plafond de métal à détenir avant de lancer une infrastructure
+  INFRA_PAR_NIVEAU = 3, // infrastructures à bâtir pour gagner un niveau de colonie
+  NIVEAU_COLONIE_MAX = 3, // avant-poste, colonie, métropole
+  BONUS_NIVEAU_COLONIE = 0.1; // revenus de la colonie en plus par niveau au-dessus du premier
 /* recherche */
 const RECHERCHE_BASE = 0.8, // cristaux consommés par cycle
   RECHERCHE_PAR_COLONIE = 0.25,
@@ -215,7 +227,11 @@ const BLD = {
   tourelle: { n: 'Tourelle', c: { metal: 45 }, w: 5 },
   chantier: { n: 'Chantier naval', c: { metal: 90, energie: 20 }, w: 12 },
   colonie: { n: 'Colonie', c: { metal: 80, energie: 20, credits: 30 }, w: 10 },
+  entrepot: { n: 'Entrepôt', c: { metal: 110 }, w: 16 },
+  habitat: { n: 'Habitat', c: { metal: 90, energie: 30 }, w: 18 },
+  labo: { n: 'Laboratoire', c: { metal: 130, cristaux: 40 }, w: 22 },
 };
+const NIVEAUX_COLONIE = ['Avant-poste', 'Colonie', 'Métropole'];
 const TECH = [
   { k: 'prop', n: 'Propulsion', d: '+10 % de vitesse par niveau' },
   { k: 'arme', n: 'Armement', d: '+15 % de dégâts' },
@@ -735,6 +751,7 @@ function snap(s) {
     def: Math.round(s.def),
     rep: s.repaire,
     bal: s.bld.balise || 0,
+    lvl: colonyLevel(s),
   };
 }
 function observe(e, id, live) {
@@ -775,10 +792,27 @@ const maxUnits = e =>
   EFFECTIF_PAR_COLONIE * own(e).length +
   EFFECTIF_PAR_PALIER_LOGI * Math.floor(e.tech.logi / 2) +
   (e.id ? Math.min(EFFECTIF_BONUS_RIVAUX_MAX, G.lvl || 0) : 0);
-const stockCap = (e, k) =>
-  k === 'credits'
-    ? STOCK_CREDITS_BASE + STOCK_CREDITS_PAR_COLONIE * own(e).length
-    : STOCK_BASE + STOCK_PAR_COLONIE * own(e).length;
+/* rang du prochain exemplaire d'un bâtiment dans une colonie : 1 pour le premier. Le coût et la durée du
+   chantier d'une infrastructure sont multipliés par ce rang ; les autres bâtiments gardent leur prix */
+const INFRA_KEYS = { entrepot: 'ent', habitat: 'hab', labo: 'labo' };
+const buildRank = (building, s) => (INFRA_KEYS[building] ? (s.bld[INFRA_KEYS[building]] || 0) + 1 : 1);
+function buildCost(building, s) {
+  const rank = buildRank(building, s),
+    cost = {};
+  for (const res in BLD[building].c) cost[res] = BLD[building].c[res] * rank;
+  return cost;
+}
+/* infrastructures d'une colonie et niveau qui en découle (1 à 3) */
+const infraCount = s => (s.bld.ent || 0) + (s.bld.hab || 0) + (s.bld.labo || 0);
+const colonyLevel = s => Math.min(NIVEAU_COLONIE_MAX, 1 + Math.floor(infraCount(s) / INFRA_PAR_NIVEAU));
+const popCap = s => 1 + s.hab * POPULATION_PAR_HABITABILITE + POPULATION_PAR_HABITAT * (s.bld.hab || 0);
+function stockCap(e, k) {
+  const colonies = own(e),
+    depots = colonies.reduce((sum, s) => sum + (s.bld.ent || 0), 0);
+  return k === 'credits'
+    ? STOCK_CREDITS_BASE + STOCK_CREDITS_PAR_COLONIE * colonies.length + STOCK_CREDITS_PAR_ENTREPOT * depots
+    : STOCK_BASE + STOCK_PAR_COLONIE * colonies.length + STOCK_PAR_ENTREPOT * depots;
+}
 const combatPow = e =>
   units(e).reduce((a, u) => a + ((UT[u.t].atk + UT[u.t].arm) * u.hp) / 10, 0) *
     (1 + BONUS_TECH_COMBAT * e.tech.arme) +
@@ -1444,6 +1478,18 @@ function ownedOptions(e, s, ctx, add) {
   if ((s.bld.tour || 0) < TOURELLES_MAX) add(s.id, 'tourelle', exposed(e, s) ? 2.2 : 0.6);
   if (!s.bld.chantier && ctx.colonies.filter(x => x.bld.chantier).length < yardLimit(e))
     add(s.id, 'chantier', 1.4);
+  if (ctx.infra) infraOptions(s, ctx, add);
+}
+/* infrastructures : lancées seulement quand le métal est abondant, pour ne pas priver les chantiers navals.
+   Un entrepôt presse quand un stock déborde, un habitat quand la population plafonne */
+function infraOptions(s, ctx, add) {
+  const depots = s.bld.ent || 0,
+    habitats = s.bld.hab || 0,
+    labs = s.bld.labo || 0;
+  if (depots < ENTREPOTS_MAX) add(s.id, 'entrepot', 0.9 - 0.1 * depots + (ctx.stocksFull ? 0.6 : 0));
+  if (habitats < HABITATS_MAX)
+    add(s.id, 'habitat', 0.8 - 0.1 * habitats + (s.pop >= popCap(s) * 0.9 ? 0.7 : 0));
+  if (labs < LABOS_MAX) add(s.id, 'labo', 1.2 - 0.3 * labs);
 }
 /* la Ligue choisit sa prochaine colonie sur la barre quand deux sites au moins se présentent ;
    renvoie vrai si la question vient d'être posée */
@@ -1476,7 +1522,13 @@ function rankBuilds(P, options, colonies) {
 /* prochaine tâche d'un constructeur : [système, bâtiment, score], ou null */
 function bldTarget(e) {
   const P = e.prof.bld,
-    ctx = { td: terrD(e), net: network(e), colonies: own(e) };
+    ctx = {
+      td: terrD(e),
+      net: network(e),
+      colonies: own(e),
+      infra: e.res.metal >= stockCap(e, 'metal') * RESERVE_METAL_INFRA,
+      stocksFull: RES.some(k => e.res[k] >= stockCap(e, k) * 0.9),
+    };
   const busy = new Set(
     units(e, 'bld')
       .filter(u => u.m && u.m.to != null)
@@ -1507,7 +1559,8 @@ function bldRepair(u, e, s) {
 }
 /* paie le bâtiment à l'arrivée ; abandonne après 15 cycles d'attente. Renvoie vrai quand le chantier peut avancer */
 function bldPay(u, e, s) {
-  const lack = pay(e, BLD[u.m.b].c, 'batiments');
+  const rank = buildRank(u.m.b, s),
+    lack = pay(e, buildCost(u.m.b, s), 'batiments');
   if (lack) {
     rep(e, 'bld', false, BLD[u.m.b].n + ' à ' + s.n + ' en attente : ' + lack);
     u.m.wait = (u.m.wait || 0) + 1;
@@ -1518,7 +1571,7 @@ function bldPay(u, e, s) {
     return false;
   }
   u.m.paid = 1;
-  u.m.w = BLD[u.m.b].w;
+  u.m.w = BLD[u.m.b].w * rank;
   return true;
 }
 /* effet de chaque bâtiment à la fin du chantier */
@@ -1549,7 +1602,29 @@ const BUILD_DONE = {
     rep(e, 'bld', true, 'chantier naval ouvert à ' + s.n);
     if (e.id === 0) log('col', 'Nouveau chantier naval à ' + s.n + '.', [0]);
   },
+  entrepot(e, s) {
+    addInfra(e, s, 'ent', 'entrepôt ouvert à ' + s.n);
+  },
+  habitat(e, s) {
+    addInfra(e, s, 'hab', 'habitat ouvert à ' + s.n);
+  },
+  labo(e, s) {
+    addInfra(e, s, 'labo', 'laboratoire ouvert à ' + s.n);
+  },
 };
+/* une infrastructure de plus ; le journal signale à la Ligue un changement de niveau de la colonie */
+function addInfra(e, s, key, message) {
+  const before = colonyLevel(s);
+  s.bld[key] = (s.bld[key] || 0) + 1;
+  rep(e, 'bld', true, message);
+  const level = colonyLevel(s);
+  if (level > before && e.id === 0)
+    log(
+      'col',
+      s.n + ' devient ' + NIVEAUX_COLONIE[level - 1].toLowerCase() + ' (niveau ' + level + ').',
+      [0],
+    );
+}
 /* constructeur arrivé sur place : réparation, ou paiement puis chantier */
 function bldWork(u, e, s) {
   if (u.m.b === 'reparer') {
@@ -1945,15 +2020,16 @@ function healDocked(e, s) {
 }
 /* un cycle d'une colonie : revenus, défense, population, intégrité, mine, soins */
 function colonyCycle(e, s) {
-  const integrity = s.integ / 100;
+  const integrity = s.integ / 100,
+    levelBonus = 1 + BONUS_NIVEAU_COLONIE * (colonyLevel(s) - 1);
   for (const res of ['credits', 'metal', 'energie']) {
     const [fixed, perPop] = REVENU_COLONIE[res];
-    gain(e, res, 'colonies', (fixed + perPop * s.pop) * integrity);
+    gain(e, res, 'colonies', (fixed + perPop * s.pop) * integrity * levelBonus);
   }
-  gain(e, 'cristaux', 'colonies', CRISTAUX_PAR_POPULATION * s.pop * integrity);
+  gain(e, 'cristaux', 'colonies', CRISTAUX_PAR_POPULATION * s.pop * integrity * levelBonus);
   const cap = defenseCap(e, s);
   if (s.def < cap) s.def = Math.min(cap, s.def + DEFENSE_REGEN);
-  if (s.pop < 1 + s.hab * POPULATION_PAR_HABITABILITE) s.pop += CROISSANCE_POPULATION * (0.5 + s.hab);
+  if (s.pop < popCap(s)) s.pop += CROISSANCE_POPULATION * (0.5 + s.hab);
   if (s.integ < 100 && !besieged(s)) s.integ = Math.min(100, s.integ + INTEGRITE_REGEN);
   if (s.bld.mine === e.id + 1) mineOutput(e, s, integrity);
   healDocked(e, s);
@@ -1974,9 +2050,10 @@ function research(e, colonies) {
   const field = e.focus === 'auto' ? autoFocus(e) : e.focus;
   e.cur = field;
   if (!field || e.tech[field] >= TMAX) return;
-  const spent = Math.min(e.res.cristaux, RECHERCHE_BASE + RECHERCHE_PAR_COLONIE * colonies);
+  const spent = Math.min(e.res.cristaux, RECHERCHE_BASE + RECHERCHE_PAR_COLONIE * colonies.length),
+    labs = colonies.reduce((sum, s) => sum + (s.bld.labo || 0), 0);
   gain(e, 'cristaux', 'recherche', -spent);
-  e.rp[field] += spent;
+  e.rp[field] += spent + LABO_RECHERCHE * labs;
   const cost = tcost(e.tech[field]);
   if (e.rp[field] < cost) return;
   e.rp[field] -= cost;
@@ -1991,7 +2068,7 @@ function economy(e) {
   for (const s of colonies) colonyCycle(e, s);
   gain(e, 'energie', 'entretien', -units(e).length * ENTRETIEN_PAR_UNITE);
   settleStocks(e, before);
-  research(e, colonies.length);
+  research(e, colonies);
 }
 const tcost = level => Math.round(COUT_RECHERCHE * Math.pow(level + 1, COUT_RECHERCHE_EXPOSANT));
 const RW = {

@@ -162,6 +162,113 @@ test('améliorations : les unités en service gagnent 15 % de résistance en gar
   proche(S.spawn(p, 'gar', p.cap).max, S.UT.gar.hp * 1.15, 'nouvelle unité');
 });
 
+/* ---------- infrastructures et niveau de colonie ---------- */
+test('entrepôt : +50 au plafond de chaque stock, +30 pour les crédits', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    cap = S.G.sys[p.cap],
+    metal = S.stockCap(p, 'metal'),
+    credits = S.stockCap(p, 'credits');
+  S.ev('BUILD_DONE').entrepot(p, cap);
+  assert.equal(S.stockCap(p, 'metal'), metal + 50);
+  assert.equal(S.stockCap(p, 'credits'), credits + 30);
+});
+
+test('habitat : +1 de population maximale, et la population reprend sa croissance', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    cap = S.G.sys[p.cap],
+    popCap = S.ev('popCap');
+  const max = popCap(cap);
+  cap.pop = max;
+  S.ev('colonyCycle')(p, cap);
+  assert.equal(cap.pop, max, 'population plafonnée');
+  S.ev('BUILD_DONE').habitat(p, cap);
+  proche(popCap(cap), max + 1, 'plafond');
+  S.ev('colonyCycle')(p, cap);
+  assert.ok(cap.pop > max);
+});
+
+test('laboratoire : 0,25 point de recherche par cycle, même sans cristaux', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    cap = S.G.sys[p.cap];
+  p.focus = 'extr';
+  p.res.cristaux = 0;
+  S.ev('research')(p, S.own(p));
+  assert.equal(p.rp.extr, 0);
+  S.ev('BUILD_DONE').labo(p, cap);
+  S.ev('BUILD_DONE').labo(p, cap);
+  S.ev('research')(p, S.own(p));
+  proche(p.rp.extr, 0.5, 'deux laboratoires');
+});
+
+test('infrastructures : coût et durée multipliés par le rang', () => {
+  const S = fresh(),
+    cap = S.G.sys[S.G.emp[0].cap],
+    cost = S.ev('buildCost');
+  assert.deepEqual({ ...cost('entrepot', cap) }, { metal: 110 });
+  cap.bld.ent = 2;
+  assert.deepEqual({ ...cost('entrepot', cap) }, { metal: 330 });
+  assert.equal(S.ev('buildRank')('entrepot', cap), 3);
+  cap.bld.tour = 3;
+  assert.deepEqual({ ...cost('tourelle', cap) }, { metal: 45 }, 'les autres bâtiments gardent leur prix');
+});
+
+test('niveau de colonie : un niveau toutes les trois infrastructures, +10 % de revenus par niveau', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    cap = S.G.sys[p.cap],
+    level = S.ev('colonyLevel');
+  const revenu = () => {
+    p.fa = {};
+    S.ev('colonyCycle')(p, cap);
+    return p.fa.credits.colonies;
+  };
+  cap.pop = 3;
+  const base = revenu();
+  assert.equal(level(cap), 1);
+  Object.assign(cap.bld, { ent: 2, hab: 1 });
+  cap.pop = 3;
+  assert.equal(level(cap), 2);
+  proche(revenu(), base * 1.1, 'revenu au niveau 2');
+  Object.assign(cap.bld, { ent: 3, hab: 3, labo: 2 });
+  assert.equal(level(cap), 3, 'jamais plus que métropole');
+  assert.equal(S.ev('snap')(cap).lvl, 3, 'le niveau fait partie du renseignement');
+});
+
+test('infrastructures : lancées seulement quand le métal dépasse 45 % du plafond', () => {
+  const options = metal => {
+    /* un rival : la Ligue, elle, s'arrête pour demander quel site coloniser */
+    const S = fresh(),
+      p = S.G.emp[1];
+    p.res.metal = S.stockCap(p, 'metal') * metal;
+    const vus = [];
+    for (let i = 0; i < 30; i++) {
+      const t = S.ev('bldTarget')(p);
+      if (!t) break;
+      vus.push(t[1]);
+      S.units(p, 'bld')[0].m = null;
+      S.spawn(p, 'bld', p.cap).m = { to: t[0], b: t[1] };
+    }
+    return vus;
+  };
+  const infra = b => ['entrepot', 'habitat', 'labo'].includes(b);
+  assert.ok(!options(0.3).some(infra), 'aucune infrastructure à 30 % de métal');
+  assert.ok(options(0.9).some(infra), 'des infrastructures à 90 % de métal');
+});
+
+test('infrastructures : jamais plus que le maximum par colonie', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    cap = S.G.sys[p.cap];
+  Object.assign(cap.bld, { ent: 3, hab: 3, labo: 2 });
+  p.res.metal = S.stockCap(p, 'metal');
+  const propose = [];
+  S.ev('infraOptions')(cap, { stocksFull: true }, (id, b) => propose.push(b));
+  assert.deepEqual(propose, []);
+});
+
 /* ---------- exploration ---------- */
 const eclaireur = (S, eq) => {
   const p = S.G.emp[0],

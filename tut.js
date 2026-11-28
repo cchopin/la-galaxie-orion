@@ -71,7 +71,7 @@ const TUT = [
   {
     t: 'Les constructeurs',
     v: 'u:bld',
-    h: '<p>Ils bâtissent : <b>balises</b> (qui étendent la zone vue en direct, même hors du territoire), <b>stations minières</b>, <b>tourelles</b>, <b>chantiers navals</b> et <b>nouvelles colonies</b>. Ils réparent aussi les systèmes abîmés.</p><p class="tq">Réglages : réparer ou construire d\'abord, bâtiment privilégié, fondation de colonies.</p>',
+    h: "<p>Ils bâtissent : <b>balises</b> (qui étendent la zone vue en direct, même hors du territoire), <b>stations minières</b>, <b>tourelles</b>, <b>chantiers navals</b> et <b>nouvelles colonies</b>. Ils réparent aussi les systèmes abîmés.</p><p>Quand le métal abonde, ils équipent les colonies d'<b>entrepôts</b> (stocks plus grands), d'<b>habitats</b> (population) et de <b>laboratoires</b> (recherche). Trois infrastructures font monter la colonie d'un niveau.</p><p class=\"tq\">Réglages : réparer ou construire d'abord, bâtiment privilégié, fondation de colonies.</p>",
     u: 'bld',
   },
   {
@@ -82,7 +82,7 @@ const TUT = [
   {
     t: 'Écran 2 : le système',
     v: 'systeme',
-    h: "<p>Le zoom sur un système. L'écran affiche son nom et l'âge de l'information (<b>LIVE</b> s'il est observé en ce moment, sinon <b>42C</b> pour une observation vieille de 42 cycles), puis passe en revue chaque élément en l'encadrant : la colonie et sa défense, les gisements et leur réserve, un marché, une épave, les unités présentes.</p><p class=\"tq\">Molette : système suivant. Back : retour à la carte.</p>",
+    h: "<p>Le zoom sur un système. L'écran affiche son nom et l'âge de l'information (<b>LIVE</b> s'il est observé en ce moment, sinon <b>42C</b> pour une observation vieille de 42 cycles), puis passe en revue chaque élément en l'encadrant : la colonie, sa défense et son niveau (un à trois points au-dessus du disque), les gisements et leur réserve, un marché, une épave, les unités présentes.</p><p class=\"tq\">Molette : système suivant. Back : retour à la carte.</p>",
   },
   {
     t: 'Information en direct ou ancienne',

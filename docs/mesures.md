@@ -210,3 +210,25 @@ Aucune règle de simulation ne change : `golden.json` et la batterie sont identi
 | x20 | 0,1 | 3 min | 1 à 4 min |
 
 Le rattrapage après absence rejoue au rythme choisi, x1 au plus, dans la limite d'une heure : 360 cycles au plus à la vitesse bureau, 1 800 à x1 comme avant, rien en pause. Une nuit d'absence ne termine donc plus une partie à elle seule.
+
+### Point 4 : infrastructures et niveaux de colonie
+
+Trois infrastructures que les constructeurs bâtissent dans les colonies quand le métal dépasse 45 % de son plafond : entrepôt (plafonds de stock), habitat (population maximale), laboratoire (recherche sans cristaux). Coût et durée multipliés par le rang ; trois entrepôts, trois habitats et deux laboratoires au plus par colonie. Trois infrastructures font monter la colonie d'un niveau (avant-poste, colonie, métropole), chaque niveau ajoutant 10 % à ses revenus. La croissance automatique des effectifs relève moins vite la cible des constructeurs.
+
+| Mesure | Avant | Après | Cible |
+|---|---|---|---|
+| Constructeurs inactifs (médiane) | 92 % | 47 % | 50 % au plus |
+| Par profil : défaut, agressif, passif, actif | 93, 89, 92, 94 % | 50, 31, 50, 53 % | |
+| Types de victoire | Porte 44, domination 3, ascension 1 | Porte 27, ascension 17, domination 4 | traité au point 1 |
+| Vainqueurs | Ligue 25, Guilde 16, Lumen 4, Vaar 3 | Ligue 21, Guilde 16, Vaar 8, Lumen 3 | |
+| Victoires de la Ligue | porte 21, domination 3, ascension 0 | porte 9, ascension 8, domination 4 | |
+| Rang final de la Ligue | 1er 21, 2e 16, 3e 10, 4e 1 | 1er 21, 2e 16, 3e 11 | |
+| Cycle de fin, médiane (min à max) | 1 636 (809 à 2 664) | 1 929 (770 à 2 601) | |
+| Durée médiane : x1, bureau | 55 min, 4 h 33 | 64 min, 5 h 21 | une demi-journée |
+| Plus long creux sans décision (médiane) | 367 | 399 | traité au point 3 |
+| Sauvegarde en fin de partie | 183 Kio, 202 au plus | 183 Kio, 209 au plus | |
+| Invariants | aucun écart | aucun écart | |
+
+Lecture : les constructeurs restent très occupés pendant les 400 premiers cycles puis travaillent par à-coups jusqu'à la fin, au rythme du métal disponible. Les infrastructures prennent une part des excédents qui allait à la porte stellaire, ce qui allonge les parties de 18 % et ouvre la voie de l'ascension : les laboratoires la rendent accessible à la Ligue (8 victoires) comme à la Guilde (7). Le profil actif reste le moins efficace sur ce point (53 %), parce qu'il gagne souvent par l'ascension après avoir tout bâti.
+
+Premier essai écarté : sans coût croissant, toutes les infrastructures étaient bâties avant le cycle 900 et l'inactivité ne descendait qu'à 60 %.

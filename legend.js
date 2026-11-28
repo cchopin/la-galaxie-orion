@@ -128,6 +128,11 @@ const LEG = {
         'Disque coloré',
         'Colonie, dans la couleur de son propriétaire. Les barres dessous indiquent sa défense.',
       ],
+      [
+        led(['w.w.w', '.....', '.bbb.', 'bbbbb', '.bbb.'], B),
+        'Points au-dessus du disque',
+        'Niveau de la colonie : un point pour un avant-poste, deux pour une colonie, trois pour une métropole.',
+      ],
       [led(['..w..', '..s..', '..s..', '.s.s.'], B), 'Antenne clignotante', 'Balise de détection.'],
       [led(['s.s..', '..s.s', '.s..s'], { s: '#aaaab4' }), 'Astéroïdes', 'Gisement de métal.'],
       [led(['.oo.', 'oooo', '.oo.'], { o: '#ffaa50' }), 'Géante gazeuse', "Gisement d'énergie."],

@@ -279,6 +279,7 @@ function sysItems(p, id) {
   if (I.owner !== null) {
     const o = G.emp[I.owner];
     it.push({ k: 'col', x, w: 7, lab: (I.owner === 0 ? 'COLONIE ' : o.sh + ' ') + 'DEF ' + I.def });
+    it.push({ k: 'niv', x, w: 7, lab: 'NIVEAU ' + (I.lvl || 1) + ' SUR ' + NIVEAU_COLONIE_MAX });
     x += 10;
   }
   if (I.bal) {
@@ -313,6 +314,11 @@ const SYS_DRAW = {
       rel = relOf(c.p, c.id);
     disc(it.x + 3, 9, 3, owner.col, 1, (0.4 + 0.6 * c.f) * al);
     for (let i = 0; i < Math.min(5, Math.round(c.I.def / 3)); i++) px(it.x + i + 1, 14, RELC[rel], c.f * al);
+  },
+  /* niveau de la colonie : un à trois points au-dessus du disque, plus vifs quand ils sont passés en revue */
+  niv(it, c, al) {
+    for (let i = 0; i < (c.I.lvl || 1); i++)
+      px(it.x + 1 + i * 2, 5, [255, 255, 255], (0.35 + 0.65 * c.f) * al);
   },
   bal(it, c, al) {
     const blink = (0.5 + 0.5 * Math.sin(tt * 6)) * al,

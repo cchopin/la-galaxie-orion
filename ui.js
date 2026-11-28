@@ -1051,6 +1051,7 @@ function sysCard() {
         'Aucune',
     ],
   ];
+  if (I.owner !== null) rows.splice(2, 0, ['Niveau', NIVEAUX_COLONIE[(I.lvl || 1) - 1]]);
   if (I.rep) rows.push(['Signal', 'Repaire pirate']);
   return (
     '<h4>' +
@@ -1357,64 +1358,69 @@ function bilan() {
     '</div><p class="mut sm">Moyenne par cycle sur les 20 derniers cycles. Les dépenses ponctuelles (une frégate, une colonie) apparaissent lissées.</p>'
   );
 }
+/* effet de chaque bâtiment, tel qu'affiché dans la carte des coûts */
+function buildingEffects(p) {
+  return {
+    balise: 'Information en direct sur ' + (1 + Math.floor(p.tech.capt / 2)) + ' saut(s) autour',
+    mine: '+' + dec1(MINE_CADENCE * (1 + EXTRACTION_PAR_NIVEAU * p.tech.extr)) + ' par gisement et par cycle',
+    tourelle: '+3 de défense, +4 au plafond de défense',
+    chantier: 'Construit des unités',
+    colonie: 'Nouveau système, impôts et production',
+    entrepot:
+      '+' + STOCK_PAR_ENTREPOT + ' au plafond de chaque stock, +' + STOCK_CREDITS_PAR_ENTREPOT + ' crédits',
+    habitat: '+' + POPULATION_PAR_HABITAT + ' de population maximale',
+    labo: '+' + dec1(LABO_RECHERCHE) + ' point de recherche par cycle, sans cristaux',
+  };
+}
+const plainTable = (heads, rows) =>
+  '<table class="stack"><thead><tr>' +
+  heads.map(th).join('') +
+  '</tr></thead><tbody>' +
+  rows.join('') +
+  '</tbody></table>';
 function couts() {
   const p = P(),
-    c = costText;
-  const ut =
-    '<table class="stack"><thead><tr><th>Unité</th><th>Coût</th><th class="r">Délai</th><th class="r">Entretien</th></tr></thead><tbody>' +
-    TYPES.map(
-      t =>
-        '<tr><td>' +
-        UT[t].n +
-        '</td><td>' +
-        c(UT[t].cost) +
-        '</td><td class="r">' +
-        Math.round(UT[t].cost.metal / METAL_PAR_CYCLE_DE_CHANTIER) +
-        ' cycles</td><td class="r">0,12 énergie/cycle</td></tr>',
-    ).join('') +
-    '</tbody></table>';
-  const bt =
-    '<table class="stack"><thead><tr><th>Bâtiment</th><th>Coût</th><th class="r">Chantier</th><th>Effet</th></tr></thead><tbody>' +
-    Object.entries(BLD)
-      .map(
-        ([k, b]) =>
-          '<tr><td>' +
-          b.n +
-          '</td><td>' +
-          c(b.c) +
-          '</td><td class="r">' +
-          b.w +
-          ' cycles</td><td class="mut">' +
-          {
-            balise: 'Information en direct sur ' + (1 + Math.floor(p.tech.capt / 2)) + ' saut(s) autour',
-            mine:
-              '+' +
-              dec1(MINE_CADENCE * (1 + EXTRACTION_PAR_NIVEAU * p.tech.extr)) +
-              ' par gisement et par cycle',
-            tourelle: '+3 de défense, +4 au plafond de défense',
-            chantier: 'Construit des unités',
-            colonie: 'Nouveau système, impôts et production',
-          }[k] +
-          '</td></tr>',
-      )
-      .join('') +
-    '</tbody></table>';
-  const ex =
-    '<div class="mini">' +
-    [
+    effects = buildingEffects(p);
+  const unitCosts = plainTable(
+    ['Unité', 'Coût', '>Délai', '>Entretien'],
+    TYPES.map(t =>
+      tr([
+        UT[t].n,
+        costText(UT[t].cost),
+        [Math.round(UT[t].cost.metal / METAL_PAR_CYCLE_DE_CHANTIER) + ' cycles', 'r'],
+        ['0,12 énergie/cycle', 'r'],
+      ]),
+    ),
+  );
+  const buildingCosts = plainTable(
+    ['Bâtiment', 'Coût', '>Chantier', 'Effet'],
+    Object.entries(BLD).map(([k, b]) =>
+      tr([b.n, costText(b.c), [b.w + ' cycles', 'r'], [effects[k], 'mut']]),
+    ),
+  );
+  return (
+    mini([
       [
         "Cadence d'un extracteur",
         dec1(EXTRACTION_CADENCE * (1 + EXTRACTION_PAR_NIVEAU * p.tech.extr)) + ' /cycle',
       ],
       ["Soute d'un extracteur", extCap(p) + ' unités'],
       ['Prochain niveau de recherche', p.cur ? tcost(p.tech[p.cur]) + ' cristaux' : '-'],
-      ['Guerre / traité', '40 / 20 crédits'],
-    ]
-      .map(([l, v]) => '<div><span>' + l + '</span><b>' + v + '</b></div>')
-      .join('') +
-    '</div>';
-  return (
-    ex + '<div class="scroll">' + ut + '</div><div class="scroll" style="margin-top:12px">' + bt + '</div>'
+      ['Guerre / traité', GUERRE_COUT + ' / ' + TRAITE_COUT + ' crédits'],
+    ]) +
+    '<div class="scroll">' +
+    unitCosts +
+    '</div><div class="scroll" style="margin-top:12px">' +
+    buildingCosts +
+    '</div><p class="mut sm">Entrepôt, habitat et laboratoire : le coût et la durée du chantier sont multipliés par le rang (le deuxième coûte le double, le troisième le triple). Au plus ' +
+    ENTREPOTS_MAX +
+    ' entrepôts, ' +
+    HABITATS_MAX +
+    ' habitats et ' +
+    LABOS_MAX +
+    ' laboratoires par colonie, lancés quand le métal dépasse ' +
+    Math.round(RESERVE_METAL_INFRA * 100) +
+    ' % du plafond.</p>'
   );
 }
 const upgradeEffect = type =>
@@ -1892,6 +1898,9 @@ const PROFILE_FORMS = {
       ['tourelle', 'Tourelles'],
       ['chantier', 'Chantiers navals'],
       ['colonie', 'Colonies'],
+      ['entrepot', 'Entrepôts'],
+      ['habitat', 'Habitats'],
+      ['labo', 'Laboratoires'],
     ]) +
     '</label><label class="chk"><input type="checkbox" id="x_col"' +
     (F.colonie ? ' checked' : '') +
@@ -2010,6 +2019,9 @@ const STAT_BLD = {
   tourelle: 'Tourelle',
   chantier: 'Chantier naval',
   colonie: 'Colonie',
+  entrepot: 'Entrepôt',
+  habitat: 'Habitat',
+  labo: 'Laboratoire',
 };
 const STAT_KILL = {
   pir: 'Pirates',
@@ -2125,7 +2137,9 @@ function statBuild(X) {
       (X.bld[b] ? dec1(X.bldT[b] / X.bld[b]) + ' cycles' : '-') +
       '</td><td class="r mut">' +
       BLD[b].w +
-      ' cycles</td></tr>',
+      ' cycles' +
+      (INFRA_KEYS[b] ? ' x rang' : '') +
+      '</td></tr>',
   );
   return (
     lineChart(
@@ -2277,6 +2291,38 @@ function statCompare(p) {
     ) + '<p class="mut sm">Seuls les empires déjà rencontrés apparaissent.</p>'
   );
 }
+/* état de chaque colonie de la Ligue : niveau, population et infrastructures bâties */
+function statColonies(p) {
+  const count = (s, key, max) => [(s.bld[key] || 0) + ' / ' + max, 'r'];
+  const rows = own(p)
+    .sort((a, b) => colonyLevel(b) - colonyLevel(a) || b.pop - a.pop)
+    .map(s =>
+      tr([
+        esc(s.n) + (s.id === p.cap ? ' ' + chip('capitale', '#5b8def') : ''),
+        NIVEAUX_COLONIE[colonyLevel(s) - 1],
+        meter(s.pop / popCap(s), '#7fd1a0') +
+          ' <span class="mut sm">' +
+          dec1(s.pop) +
+          ' / ' +
+          dec1(popCap(s)) +
+          '</span>',
+        count(s, 'ent', ENTREPOTS_MAX),
+        count(s, 'hab', HABITATS_MAX),
+        count(s, 'labo', LABOS_MAX),
+      ]),
+    );
+  const levels = own(p).map(colonyLevel);
+  return (
+    table(['Colonie', 'Niveau', 'Population', '>Entrepôts', '>Habitats', '>Laboratoires'], rows) +
+    '<p class="mut sm">Niveau moyen ' +
+    dec1(levels.reduce((a, b) => a + b, 0) / Math.max(1, levels.length)) +
+    ' sur ' +
+    NIVEAU_COLONIE_MAX +
+    '. Chaque niveau au-dessus du premier ajoute ' +
+    Math.round(BONUS_NIVEAU_COLONIE * 100) +
+    ' % aux revenus de la colonie.</p>'
+  );
+}
 function pgStat() {
   const p = P(),
     X = sx(p);
@@ -2285,6 +2331,7 @@ function pgStat() {
     '<div class="g2"><div class="col">' +
     card('Volume rapporté', statVolume(p), 'Cumul par ressource') +
     card('Construction', statBuild(X), 'Rythme et délais') +
+    card('Colonies', statColonies(p), 'Niveau et infrastructures') +
     card('Derniers engagements', statHistory(X)) +
     '</div><div class="col">' +
     card('Combats', statCombat(p, X), 'Un engagement se clôt après 8 cycles sans tir') +
@@ -2335,6 +2382,26 @@ const AIDE = [
       [
         'Colonie',
         "Système possédé. Elle produit un peu de métal, d'énergie, de cristaux et de crédits selon sa population, relève les plafonds de stock (+90 par ressource, +60 crédits) et le plafond d'effectif (+3 unités).",
+      ],
+      [
+        'Niveau de colonie',
+        'Avant-poste, colonie, puis métropole. Une colonie gagne un niveau toutes les trois infrastructures bâties (entrepôts, habitats, laboratoires). Chaque niveau au-dessus du premier ajoute 10 % à ses revenus. Sur la barre, un à trois points au-dessus du disque de la colonie indiquent son niveau.',
+      ],
+      [
+        'Entrepôt',
+        'Infrastructure de colonie : +50 au plafond de chaque stock et +30 crédits. Trois au plus par colonie.',
+      ],
+      [
+        'Habitat',
+        'Infrastructure de colonie : +1 de population maximale, donc plus de revenus et de défense à terme. Trois au plus par colonie.',
+      ],
+      [
+        'Laboratoire',
+        'Infrastructure de colonie : +0,25 point de recherche par cycle, sans consommer de cristaux. Deux au plus par colonie. Les laboratoires rendent la victoire par ascension accessible.',
+      ],
+      [
+        'Grands travaux',
+        "Les constructeurs lancent une infrastructure seulement quand le métal dépasse 45 % de son plafond, pour ne pas priver les chantiers navals. Le coût et la durée sont multipliés par le rang : le deuxième entrepôt d'une colonie coûte le double du premier, le troisième le triple. La doctrine des constructeurs permet d'en privilégier un type.",
       ],
       [
         'Intégrité',
@@ -2389,7 +2456,7 @@ const AIDE = [
       ],
       [
         'Plafond de stock',
-        'Au-delà du plafond, la production est perdue. Les excédents évitent ce gaspillage.',
+        'Au-delà du plafond, la production est perdue. Les excédents évitent ce gaspillage et les entrepôts relèvent le plafond.',
       ],
       [
         'Excédents et réserve protégée',
@@ -2397,7 +2464,7 @@ const AIDE = [
       ],
       [
         'Recherche',
-        'Consomme des cristaux en continu. Six domaines de six niveaux : propulsion, armement, blindage, extraction, capteurs, logistique.',
+        'Consomme des cristaux en continu. Six domaines de six niveaux : propulsion, armement, blindage, extraction, capteurs, logistique. Les laboratoires ajoutent des points de recherche sans cristaux.',
       ],
     ],
   ],
