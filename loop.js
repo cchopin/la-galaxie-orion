@@ -16,7 +16,7 @@ function frame(now) {
   const dt = Math.min(0.1, (now - last) / 1000);
   last = now;
   if (speed > 0) {
-    acc += (dt * speed) / 2;
+    acc += (dt * speed) / SECONDES_PAR_CYCLE;
     let n = 0;
     while (acc >= 1 && n < 40) {
       acc -= 1;

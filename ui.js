@@ -92,12 +92,15 @@ function nextGalaxy() {
   dirty = true;
   render();
 }
+/* rythme de la vitesse x1 et plafond du rattrapage après une absence */
+const SECONDES_PAR_CYCLE = 2,
+  RATTRAPAGE_MAX = 1800;
 let AWAY = null;
 function catchUp() {
   if (!G.saved || G.winner) return;
   const sec = (Date.now() - G.saved) / 1000;
   if (sec < 90) return;
-  const n = Math.min(1800, Math.floor(sec / 2));
+  const n = Math.min(RATTRAPAGE_MAX, Math.floor(sec / SECONDES_PAR_CYCLE));
   const p = G.emp[0],
     X = sx(p),
     tot = () => RES.reduce((a, k) => a + p.stats.deliv[k], 0),
@@ -116,7 +119,7 @@ function catchUp() {
   AWAY = {
     sec,
     n: G.tick - b.t,
-    cap: sec / 2 > 1800,
+    cap: sec / SECONDES_PAR_CYCLE > RATTRAPAGE_MAX,
     d: tot() - b.d,
     c: own(p).length - b.c,
     w: X.won - b.w,
@@ -825,7 +828,7 @@ function objHTML() {
     })
     .join('');
   const V = [
-    ['Domination', own(p).length, Math.ceil(N * 0.6), 'systèmes'],
+    ['Domination', own(p).length, Math.ceil(N * PART_DOMINATION), 'systèmes'],
     ['Ascension', tl, TMAX * TECH.length, 'niveaux de recherche'],
     ['Porte stellaire', p.gate.ph, GATE.length, 'phases'],
   ];
@@ -1346,7 +1349,7 @@ function couts() {
         '</td><td>' +
         c(UT[t].cost) +
         '</td><td class="r">' +
-        Math.round(UT[t].cost.metal / 8) +
+        Math.round(UT[t].cost.metal / METAL_PAR_CYCLE_DE_CHANTIER) +
         ' cycles</td><td class="r">0,12 énergie/cycle</td></tr>',
     ).join('') +
     '</tbody></table>';
@@ -1364,7 +1367,10 @@ function couts() {
           ' cycles</td><td class="mut">' +
           {
             balise: 'Information en direct sur ' + (1 + Math.floor(p.tech.capt / 2)) + ' saut(s) autour',
-            mine: '+' + dec1(1.5 * (1 + 0.2 * p.tech.extr)) + ' par gisement et par cycle',
+            mine:
+              '+' +
+              dec1(MINE_CADENCE * (1 + EXTRACTION_PAR_NIVEAU * p.tech.extr)) +
+              ' par gisement et par cycle',
             tourelle: '+3 de défense, +4 au plafond de défense',
             chantier: 'Construit des unités',
             colonie: 'Nouveau système, impôts et production',
@@ -1376,8 +1382,11 @@ function couts() {
   const ex =
     '<div class="mini">' +
     [
-      ["Cadence d'un extracteur", dec1(5 * (1 + 0.2 * p.tech.extr)) + ' /cycle'],
-      ["Soute d'un extracteur", UT.ext.cap + 10 * p.tech.extr + ' unités'],
+      [
+        "Cadence d'un extracteur",
+        dec1(EXTRACTION_CADENCE * (1 + EXTRACTION_PAR_NIVEAU * p.tech.extr)) + ' /cycle',
+      ],
+      ["Soute d'un extracteur", UT.ext.cap + SOUTE_PAR_NIVEAU * p.tech.extr + ' unités'],
       ['Prochain niveau de recherche', p.cur ? tcost(p.tech[p.cur]) + ' cristaux' : '-'],
       ['Guerre / traité', '40 / 20 crédits'],
     ]
