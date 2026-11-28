@@ -23,9 +23,67 @@ const EXTRACTION_CADENCE = 5,
   PRIX_MARCHE = 1.3, // crédits par unité vendue au marché libre
   GISEMENT_RICHE = 750, // réserve à partir de laquelle une découverte est signalée
   DELAI_GISEMENT = 80, // cycles entre deux décisions de gisement, et durée de la priorité
-  EPAVE_GAIN_RIVAL = 50; // crédits qu'un rival tire d'une épave
+  EPAVE_GAIN_RIVAL = 50, // crédits qu'un rival tire d'une épave
+  MINE_CADENCE = 1.5, // station minière, par gisement et par cycle
+  MINE_PART_FIXE = 0.35,
+  MINE_PART_RESERVE = 0.65,
+  MINE_USURE = 0.5; // part de la production retirée de la réserve
+/* colonies, par cycle */
+const REVENU_COLONIE = { credits: [0.2, 0.1], metal: [0.25, 0.05], energie: [0.45, 0.06] }, // [fixe, par population]
+  CRISTAUX_PAR_POPULATION = 0.03,
+  DEFENSE_BASE = 4, // plafond de défense = base + population + tourelles, doublé pour la capitale
+  DEFENSE_PAR_TOURELLE = 4,
+  DEFENSE_CAPITALE = 2,
+  DEFENSE_REGEN = 0.08,
+  POPULATION_PAR_HABITABILITE = 5, // population maximale = 1 + 5 x habitabilité
+  CROISSANCE_POPULATION = 0.012,
+  INTEGRITE_REGEN = 0.15,
+  SOIN_CHANTIER = 1, // points de vie rendus par cycle dans une colonie avec chantier naval
+  SOIN_COLONIE = 0.3,
+  ENTRETIEN_PAR_UNITE = 0.12, // énergie par unité et par cycle
+  FENETRE_FLUX = 20; // cycles de la moyenne des flux affichée
+/* recherche */
+const RECHERCHE_BASE = 0.8, // cristaux consommés par cycle
+  RECHERCHE_PAR_COLONIE = 0.25;
+/* pirates */
+const PIRATE_PERIODE_DEBUT = 34, // cycles entre deux pillards par repaire
+  PIRATE_PERIODE_MIN = 18,
+  PIRATE_ACCELERATION = 150, // la période baisse d'un cycle tous les 150 cycles
+  PIRATES_PAR_REPAIRE = 3,
+  PIRATE_RENFORT = 300, // un pillard de plus par repaire tous les 300 cycles
+  PIRATE_PV_BASE = 9,
+  PIRATE_CYCLES_PAR_PV = 100,
+  PIRATE_RAYON = 4, // sauts autour du repaire
+  REPAIRE_REAPPARITION = 80;
+/* unités et combat */
+const SEUIL_RETOUR_AU_COMBAT = 0.9; // part des points de vie à retrouver avant de quitter le repli
+/* construction et colonies */
+const HABITABILITE_MIN = 0.25, // habitabilité minimale d'un site de colonie
+  HABITABILITE_PAR_NIVEAU = 0.03, // tolérance gagnée par niveau de recherche Extraction
+  TOURELLES_MAX = 4,
+  DEFENSE_IMMEDIATE_TOURELLE = 3,
+  REPARATION_PAR_CYCLE = 8, // intégrité rendue par un constructeur
+  SOIN_REPARATION = 2, // points de vie rendus aux unités présentes pendant une réparation
+  ATTENTE_MAX_CHANTIER = 15, // cycles d'attente des ressources avant abandon
+  DELAI_CHOIX_COLONIE = 90; // cycles entre deux décisions de site de colonie
 /* diplomatie */
-const BONUS_DIPLOMATE = 15;
+const BONUS_DIPLOMATE = 15,
+  DERIVE_FRONTIERE = 0.06, // relation perdue par cycle quand les territoires se touchent
+  DERIVE_TRAITE = 0.12,
+  DERIVE_GUERRE = 0.04,
+  DERIVE_XENOPHOBE = 0.05,
+  DERIVE_MARCHAND = 0.08, // bonus d'un traité avec la Guilde
+  REVENU_TRAITE = 0.5, // crédits par cycle et par signataire
+  RUPTURE_TRAITE = -30, // relation sous laquelle un traité est rompu
+  PAIX_FORCEE_ENTRE_RIVAUX = 160; // cycles de guerre entre deux rivaux avant une paix d'office
+/* situations soumises au joueur : probabilité par cycle et délai de garde en cycles */
+const PROBA_MARCHAND = 0.006,
+  PROBA_AIDE = 0.02,
+  PHASE_SABOTAGE = 3, // phase de la porte d'un rival à partir de laquelle le sabotage est proposé
+  DELAI_CONVOI = 45,
+  DELAI_MARCHAND = 240,
+  DELAI_SABOTAGE = 60,
+  DELAI_AIDE = 140;
 const RES = ['metal', 'energie', 'cristaux', 'credits'];
 const RL = { metal: 'Métal', energie: 'Énergie', cristaux: 'Cristaux', credits: 'Crédits' };
 const RC = {
@@ -1130,7 +1188,40 @@ function aiExt(u, e) {
 function enemiesHere(u) {
   return G.units.some(x => !x.dead && x.loc === u.loc && UT[x.t].atk > 0 && hostile(u.emp, x.emp));
 }
-function aiGar(u, e, i, n) {
+const escortable = (P, unit) =>
+  P.escorter === 'tous' ? unit.t === 'ext' || unit.t === 'exp' : unit.t === P.escorter;
+/* garde d'escorte : garde sa cible tant qu'elle est valide, sinon prend l'unité en mission la plus chargée */
+function garEscort(u, e, P) {
+  let target = G.units.find(x => x.id === (u.m && u.m.esc));
+  if (!target || target.dead || !(P.escorter === 'tous' || P.escorter === target.t)) {
+    const taken = new Set(
+      G.units.filter(x => x.emp === e.id && x.t === 'gar' && x.m && x.m.esc).map(x => x.m.esc),
+    );
+    target = G.units
+      .filter(x => !x.dead && x.emp === e.id && escortable(P, x) && !taken.has(x.id) && x.state !== 'idle')
+      .sort((a, b) => b.cargo - a.cargo)[0];
+  }
+  if (!target) return false;
+  u.m = { k: 'escorte', esc: target.id };
+  u.state = 'mission';
+  const to = target.path.length ? target.path[0] : target.loc;
+  if (u.loc !== to && (!u.path.length || u.path[u.path.length - 1] !== to)) sendTo(u, to);
+  return true;
+}
+/* patrouille : une fois sur deux vers le système le plus menacé du rayon, sinon au hasard */
+function garPatrol(u, e, P) {
+  const td = terrD(e),
+    candidates = G.sys.filter(s => td[s.id] <= P.rayon && known(e, s.id));
+  if (!candidates.length) return;
+  const ranked = candidates
+    .map(s => [s.id, threatAt(e, s.id) * 3 + (s.owner === e.id ? 1 : 0) + rnd() * 2])
+    .sort((a, b) => b[1] - a[1]);
+  const target = rnd() < 0.5 ? ranked[0][0] : pick(candidates).id;
+  sendTo(u, target);
+  u.m = { k: 'patrouille' };
+  u.state = 'mission';
+}
+function aiGar(u, e, rank, count) {
   const P = e.prof.gar;
   if (u.hp < (u.max * P.repli) / 100 && G.sys[u.loc].owner !== e.id) {
     goHome(u, e, 'réparation');
@@ -1138,72 +1229,43 @@ function aiGar(u, e, i, n) {
     return;
   }
   if (u.m && u.m.k === 'repli') {
-    if (u.hp >= u.max * 0.9) u.m = null;
-    else return;
+    if (u.hp < u.max * SEUIL_RETOUR_AU_COMBAT) return;
+    u.m = null;
   }
-  const nEsc = Math.round((n * P.escorte) / 100);
-  if (i < nEsc) {
-    let tgt = G.units.find(x => x.id === (u.m && u.m.esc));
-    if (!tgt || tgt.dead || !(P.escorter === 'tous' || P.escorter === tgt.t)) {
-      const taken = new Set(
-        G.units.filter(x => x.emp === e.id && x.t === 'gar' && x.m && x.m.esc).map(x => x.m.esc),
-      );
-      tgt = G.units
-        .filter(
-          x =>
-            !x.dead &&
-            x.emp === e.id &&
-            (P.escorter === 'tous' ? x.t === 'ext' || x.t === 'exp' : x.t === P.escorter) &&
-            !taken.has(x.id) &&
-            x.state !== 'idle',
-        )
-        .sort((a, b) => b.cargo - a.cargo)[0];
-    }
-    if (tgt) {
-      u.m = { k: 'escorte', esc: tgt.id };
-      u.state = 'mission';
-      const to = tgt.path.length ? tgt.path[0] : tgt.loc;
-      if (u.loc !== to && (!u.path.length || u.path[u.path.length - 1] !== to)) sendTo(u, to);
-      return;
-    }
-  }
+  if (rank < Math.round((count * P.escorte) / 100) && garEscort(u, e, P)) return;
   if (u.path.length) return;
-  const td = terrD(e),
-    cand = G.sys.filter(s => td[s.id] <= P.rayon && known(e, s.id));
-  if (!cand.length) return;
-  const th = cand
-    .map(s => [s.id, threatAt(e, s.id) * 3 + (s.owner === e.id ? 1 : 0) + rnd() * 2])
-    .sort((a, b) => b[1] - a[1]);
-  const t = rnd() < 0.5 ? th[0][0] : pick(cand).id;
-  sendTo(u, t);
-  u.m = { k: 'patrouille' };
-  u.state = 'mission';
+  garPatrol(u, e, P);
 }
-function aiAss(u, e, grp) {
-  const P = e.prof.ass;
-  if (u.hp < (u.max * P.repli) / 100 && !(u.m && u.m.k === 'repli')) {
-    const y = own(e)
-      .filter(s => s.bld.chantier)
-      .map(s => s.id);
-    sendTo(u, nearest(u.loc, y.length ? y : depots(e)));
-    u.m = { k: 'repli' };
-    u.state = 'retour';
+function assFallBack(u, e) {
+  const yards = own(e)
+    .filter(s => s.bld.chantier)
+    .map(s => s.id);
+  sendTo(u, nearest(u.loc, yards.length ? yards : depots(e)));
+  u.m = { k: 'repli' };
+  u.state = 'retour';
+}
+/* la cible d'un assaut reste valable tant qu'elle est tenue par l'ennemi ou qu'il reste des hostiles sur place */
+function assTargetStands(u, e, P) {
+  const s = G.sys[u.m.to];
+  if (enemiesHere(u)) return true;
+  return P.cible === 'pirates' ? s.repaire : s.owner !== null && hostile(e.id, s.owner);
+}
+function aiAss(u, e) {
+  const P = e.prof.ass,
+    retreating = u.m && u.m.k === 'repli';
+  if (u.hp < (u.max * P.repli) / 100 && !retreating) {
+    assFallBack(u, e);
     return;
   }
-  if (u.m && u.m.k === 'repli') {
-    if (!u.path.length && u.hp >= u.max * 0.9) {
+  if (retreating) {
+    if (!u.path.length && u.hp >= u.max * SEUIL_RETOUR_AU_COMBAT) {
       u.m = null;
       u.state = 'idle';
     }
     return;
   }
   if (u.m && u.m.k === 'attaque') {
-    const s = G.sys[u.m.to];
-    if (u.path.length) return;
-    const still =
-      (P.cible === 'pirates' ? s.repaire || enemiesHere(u) : s.owner !== null && hostile(e.id, s.owner)) ||
-      enemiesHere(u);
-    if (still) return;
+    if (u.path.length || assTargetStands(u, e, P)) return;
     u.m = null;
     u.state = 'idle';
   }
@@ -1211,194 +1273,225 @@ function aiAss(u, e, grp) {
   if (u.loc !== e.cap && !G.sys[u.loc].bld.chantier && !u.path.length) {
     sendTo(u, e.cap);
     u.state = 'retour';
-    return;
   }
-  if (u.path.length) return;
+}
+/* intérêt d'un système comme cible, avant la pénalité de distance ; null s'il n'y a rien à y attaquer */
+function assaultScore(e, P, I, obsAge, atWar) {
+  if (P.cible === 'pirates' || !atWar) {
+    if (I.rep) return 5;
+    const raiders = I.u[4] || 0;
+    return raiders ? raiders * 1.5 : null;
+  }
+  if (P.cible === 'colonies') {
+    const enemyColony = I.owner !== null && hostile(e.id, I.owner) && G.emp[I.owner].p !== 'pirate';
+    return enemyColony ? 10 - I.def : null;
+  }
+  let enemies = 0;
+  for (const k in I.u) if (hostile(e.id, +k)) enemies += I.u[k];
+  return enemies ? enemies * 2 - obsAge / 20 : null;
+}
+function assaultTarget(e, P, atWar) {
+  let target = null,
+    bestScore = -1e9;
+  for (const id in e.intel) {
+    const sysId = +id,
+      obsAge = age(e, sysId);
+    if (obsAge > 80) continue;
+    let sc = assaultScore(e, P, e.intel[id], obsAge, atWar);
+    if (sc == null) continue;
+    sc -= hops(e.cap, sysId) * 0.7;
+    if (sc > bestScore) {
+      bestScore = sc;
+      target = sysId;
+    }
+  }
+  return target;
 }
 function groupAssault(e) {
   const P = e.prof.ass,
     idle = units(e, 'ass').filter(u => !u.m && !u.path.length && u.hp >= u.max * 0.8);
   if (idle.length < P.groupe) return;
-  let tgt = null,
-    bs = -1e9;
-  const atWar = majors().some(o => hostile(e.id, o.id));
-  for (const id in e.intel) {
-    const I = e.intel[id],
-      s = +id;
-    const a = age(e, s);
-    if (a > 80) continue;
-    let sc = null;
-    if (P.cible === 'pirates' || !atWar) {
-      if (I.rep) sc = 5;
-      else {
-        const pu = I.u[4] || 0;
-        if (pu) sc = pu * 1.5;
-      }
-    } else if (P.cible === 'colonies') {
-      if (I.owner !== null && hostile(e.id, I.owner) && G.emp[I.owner].p !== 'pirate') sc = 10 - I.def;
-    } else {
-      let n = 0;
-      for (const k in I.u) if (hostile(e.id, +k)) n += I.u[k];
-      if (n) sc = n * 2 - a / 20;
-    }
-    if (sc == null) continue;
-    sc -= hops(e.cap, s) * 0.7;
-    if (sc > bs) {
-      bs = sc;
-      tgt = s;
-    }
-  }
-  if (tgt == null) {
+  const atWar = majors().some(o => hostile(e.id, o.id)),
+    target = assaultTarget(e, P, atWar);
+  if (target == null) {
     if (atWar && e.id === 0) rep(e, 'ass', false, "aucune cible récente pour le groupe d'assaut");
     return;
   }
-  const grp = idle.slice(0, Math.max(P.groupe, idle.length));
-  for (const u of grp) {
-    sendTo(u, tgt);
-    u.m = { k: 'attaque', to: tgt };
+  const group = idle.slice(0, Math.max(P.groupe, idle.length));
+  for (const u of group) {
+    sendTo(u, target);
+    u.m = { k: 'attaque', to: target };
     u.state = 'mission';
   }
-  rep(e, 'ass', true, 'groupe de ' + grp.length + ' en route vers ' + G.sys[tgt].n);
+  rep(e, 'ass', true, 'groupe de ' + group.length + ' en route vers ' + G.sys[target].n);
 }
+/* balise : système libre hors réseau, à portée du territoire et sans menace */
+function wantsBeacon(e, s, ctx) {
+  const d = ctx.td[s.id];
+  return (
+    !s.bld.balise &&
+    (s.owner === null || s.owner === e.id) &&
+    d >= 1 &&
+    d <= 3 &&
+    !ctx.net.has(s.id) &&
+    threatAt(e, s.id) === 0
+  );
+}
+/* colonie : monde libre voisin (ou à deux sauts en début de partie), assez habitable et calme */
+function wantsColony(e, P, s, ctx) {
+  const d = ctx.td[s.id];
+  return (
+    P.colonie &&
+    s.owner === null &&
+    !s.repaire &&
+    (d === 1 || (d === 2 && ctx.colonies.length < 3 && G.tick > 40)) &&
+    s.hab >= HABITABILITE_MIN - HABITABILITE_PAR_NIVEAU * e.tech.extr &&
+    threatRecent(e, s.id) === 0
+  );
+}
+const exposed = (e, s) =>
+  G.adj[s.id].some(a => threatAt(e, a) > 0 || (G.sys[a].owner !== null && G.sys[a].owner !== e.id));
+const yardLimit = e => 1 + Math.floor(e.tech.logi / 2);
+/* bâtiments possibles dans une colonie : station minière, tourelle, chantier naval */
+function ownedOptions(e, s, ctx, add) {
+  if (!s.bld.mine && s.sites.some(x => SITES[x.t].r)) add(s.id, 'mine', 2);
+  if ((s.bld.tour || 0) < TOURELLES_MAX) add(s.id, 'tourelle', exposed(e, s) ? 2.2 : 0.6);
+  if (!s.bld.chantier && ctx.colonies.filter(x => x.bld.chantier).length < yardLimit(e))
+    add(s.id, 'chantier', 1.4);
+}
+/* la Ligue choisit sa prochaine colonie sur la barre quand deux sites au moins se présentent ;
+   renvoie vrai si la question vient d'être posée */
+function askColonyChoice(e, options) {
+  const pending = () => G.dec.some(d => d.k === 'colonie');
+  if (!e.colPick && (e.cd.col || 0) <= G.tick) {
+    const sites = options.filter(x => x[1] === 'colonie').sort((a, b) => b[2] - a[2]);
+    if (sites.length >= 2 && !pending()) {
+      addDec('colonie', { a: sites[0][0], b: sites[1][0] });
+      e.cd.col = G.tick + DELAI_CHOIX_COLONIE;
+      return true;
+    }
+  }
+  if (pending()) {
+    const i = options.findIndex(x => x[1] === 'colonie');
+    if (i >= 0) options.splice(i, 1);
+  }
+  return false;
+}
+/* applique la doctrine (bâtiment privilégié, priorité aux réparations) et renvoie le meilleur choix */
+function rankBuilds(P, options, colonies) {
+  const damaged = colonies.filter(s => s.integ < 80).map(s => [s.id, 'reparer', 2 + (100 - s.integ) / 20]);
+  let candidates = options;
+  if (P.focus !== 'auto') candidates = options.map(x => [x[0], x[1], x[2] * (x[1] === P.focus ? 4 : 1)]);
+  const repairWeight = P.prio === 'reparer' ? 3 : P.prio === 'construire' ? 0.4 : 1.2;
+  candidates = candidates.concat(damaged.map(x => [x[0], x[1], x[2] * repairWeight]));
+  candidates.sort((a, b) => b[2] - a[2]);
+  return candidates[0] || null;
+}
+/* prochaine tâche d'un constructeur : [système, bâtiment, score], ou null */
 function bldTarget(e) {
   const P = e.prof.bld,
-    td = terrD(e),
-    net = network(e),
-    o = own(e);
+    ctx = { td: terrD(e), net: network(e), colonies: own(e) };
   const busy = new Set(
     units(e, 'bld')
       .filter(u => u.m && u.m.to != null)
       .map(u => u.m.to + ':' + u.m.b),
   );
   const options = [];
-  const dmg = o.filter(s => s.integ < 80).map(s => [s.id, 'reparer', 2 + (100 - s.integ) / 20]);
-  const add = (id, b, sc) => {
-    if (!busy.has(id + ':' + b)) options.push([id, b, sc]);
+  const add = (id, building, sc) => {
+    if (!busy.has(id + ':' + building)) options.push([id, building, sc]);
   };
   for (const s of G.sys) {
     if (!known(e, s.id)) continue;
-    if (
-      !s.bld.balise &&
-      (s.owner === null || s.owner === e.id) &&
-      td[s.id] >= 1 &&
-      td[s.id] <= 3 &&
-      !net.has(s.id) &&
-      threatAt(e, s.id) === 0
-    )
-      add(s.id, 'balise', 1.5 + td[s.id] * 0.5);
-    if (s.owner === e.id && !s.bld.mine && s.sites.some(x => SITES[x.t].r)) add(s.id, 'mine', 2);
-    if (s.owner === e.id && (s.bld.tour || 0) < 4) {
-      const b = G.adj[s.id].some(
-        a => threatAt(e, a) > 0 || (G.sys[a].owner !== null && G.sys[a].owner !== e.id),
-      );
-      add(s.id, 'tourelle', b ? 2.2 : 0.6);
+    if (wantsBeacon(e, s, ctx)) add(s.id, 'balise', 1.5 + ctx.td[s.id] * 0.5);
+    if (s.owner === e.id) ownedOptions(e, s, ctx, add);
+    if (wantsColony(e, P, s, ctx)) add(s.id, 'colonie', (3 + s.hab * 2) * (e.colPick === s.id ? 5 : 1));
+  }
+  if (e.id === 0 && askColonyChoice(e, options)) return null;
+  return rankBuilds(P, options, ctx.colonies);
+}
+function bldRepair(u, e, s) {
+  s.integ = Math.min(100, s.integ + REPARATION_PAR_CYCLE);
+  for (const x of G.units)
+    if (!x.dead && x.emp === e.id && x.loc === s.id) x.hp = Math.min(x.max, x.hp + SOIN_REPARATION);
+  if (s.integ < 100) return;
+  u.m = null;
+  u.state = 'idle';
+  sx(e).rep++;
+  rep(e, 'bld', true, 'réparations terminées à ' + s.n);
+}
+/* paie le bâtiment à l'arrivée ; abandonne après 15 cycles d'attente. Renvoie vrai quand le chantier peut avancer */
+function bldPay(u, e, s) {
+  const lack = pay(e, BLD[u.m.b].c, 'batiments');
+  if (lack) {
+    rep(e, 'bld', false, BLD[u.m.b].n + ' à ' + s.n + ' en attente : ' + lack);
+    u.m.wait = (u.m.wait || 0) + 1;
+    if (u.m.wait > ATTENTE_MAX_CHANTIER) {
+      u.m = null;
+      u.state = 'idle';
     }
-    if (
-      s.owner === e.id &&
-      !s.bld.chantier &&
-      o.filter(x => x.bld.chantier).length < 1 + Math.floor(e.tech.logi / 2)
-    )
-      add(s.id, 'chantier', 1.4);
-    if (
-      P.colonie &&
-      s.owner === null &&
-      !s.repaire &&
-      (td[s.id] === 1 || (td[s.id] === 2 && o.length < 3 && G.tick > 40)) &&
-      s.hab >= 0.25 - 0.03 * e.tech.extr &&
-      threatRecent(e, s.id) === 0
-    )
-      add(s.id, 'colonie', (3 + s.hab * 2) * (e.colPick === s.id ? 5 : 1));
+    return false;
   }
-  if (e.id === 0 && !e.colPick && (e.cd.col || 0) <= G.tick) {
-    const cs = options.filter(x => x[1] === 'colonie').sort((a, b) => b[2] - a[2]);
-    if (cs.length >= 2 && !G.dec.some(d => d.k === 'colonie')) {
-      addDec('colonie', { a: cs[0][0], b: cs[1][0] });
-      e.cd.col = G.tick + 90;
-      return null;
-    }
+  u.m.paid = 1;
+  u.m.w = BLD[u.m.b].w;
+  return true;
+}
+/* effet de chaque bâtiment à la fin du chantier */
+const BUILD_DONE = {
+  colonie(e, s) {
+    if (e.colPick === s.id) e.colPick = null;
+    if (s.owner !== null) return;
+    Object.assign(s, { owner: e.id, pop: 1, def: 1, integ: 100 });
+    log('col', e.n + ' fonde une colonie sur ' + s.n + '.', [e.id]);
+    rep(e, 'bld', true, 'colonie fondée sur ' + s.n);
+  },
+  balise(e, s) {
+    s.bld.balise = e.id + 1;
+    rep(e, 'bld', true, 'balise active à ' + s.n);
+    if (e.id === 0) log('int', 'Balise de détection active à ' + s.n + '.', [0]);
+  },
+  mine(e, s) {
+    s.bld.mine = e.id + 1;
+    rep(e, 'bld', true, 'station minière à ' + s.n);
+  },
+  tourelle(e, s) {
+    s.bld.tour = (s.bld.tour || 0) + 1;
+    s.def += DEFENSE_IMMEDIATE_TOURELLE;
+    rep(e, 'bld', true, 'tourelle installée à ' + s.n);
+  },
+  chantier(e, s) {
+    s.bld.chantier = 1;
+    rep(e, 'bld', true, 'chantier naval ouvert à ' + s.n);
+    if (e.id === 0) log('col', 'Nouveau chantier naval à ' + s.n + '.', [0]);
+  },
+};
+/* constructeur arrivé sur place : réparation, ou paiement puis chantier */
+function bldWork(u, e, s) {
+  if (u.m.b === 'reparer') {
+    bldRepair(u, e, s);
+    return;
   }
-  if (G.dec.some(d => d.k === 'colonie') && e.id === 0) {
-    const i = options.findIndex(x => x[1] === 'colonie');
-    if (i >= 0) options.splice(i, 1);
-  }
-  let cand = options;
-  if (P.focus !== 'auto') cand = options.map(x => [x[0], x[1], x[2] * (x[1] === P.focus ? 4 : 1)]);
-  const rp = P.prio === 'reparer' ? 3 : P.prio === 'construire' ? 0.4 : 1.2;
-  cand = cand.concat(dmg.map(x => [x[0], x[1], x[2] * rp]));
-  cand.sort((a, b) => b[2] - a[2]);
-  return cand[0] || null;
+  if (!u.m.paid && !bldPay(u, e, s)) return;
+  if (--u.m.w > 0) return;
+  const building = u.m.b,
+    stat = sx(e);
+  stat.bld[building] = (stat.bld[building] || 0) + 1;
+  stat.bldT[building] = (stat.bldT[building] || 0) + G.tick - (u.m.t0 || G.tick);
+  BUILD_DONE[building](e, s);
+  u.m = null;
+  u.state = 'idle';
 }
 function aiBld(u, e) {
   if (u.m && u.m.to != null) {
-    const s = G.sys[u.m.to];
-    if (u.path.length) return;
-    if (u.m.b === 'reparer') {
-      s.integ = Math.min(100, s.integ + 8);
-      for (const x of G.units)
-        if (!x.dead && x.emp === e.id && x.loc === s.id) x.hp = Math.min(x.max, x.hp + 2);
-      if (s.integ >= 100) {
-        u.m = null;
-        u.state = 'idle';
-        sx(e).rep++;
-        rep(e, 'bld', true, 'réparations terminées à ' + s.n);
-      }
-      return;
-    }
-    if (!u.m.paid) {
-      const w = pay(e, BLD[u.m.b].c, 'batiments');
-      if (w) {
-        rep(e, 'bld', false, BLD[u.m.b].n + ' à ' + s.n + ' en attente : ' + w);
-        u.m.wait = (u.m.wait || 0) + 1;
-        if (u.m.wait > 15) {
-          u.m = null;
-          u.state = 'idle';
-        }
-        return;
-      }
-      u.m.paid = 1;
-      u.m.w = BLD[u.m.b].w;
-    }
-    if (--u.m.w > 0) return;
-    const b = u.m.b;
-    {
-      const X = sx(e);
-      X.bld[b] = (X.bld[b] || 0) + 1;
-      X.bldT[b] = (X.bldT[b] || 0) + G.tick - (u.m.t0 || G.tick);
-    }
-    if (b === 'colonie') {
-      if (e.colPick === s.id) e.colPick = null;
-      if (s.owner === null) {
-        Object.assign(s, { owner: e.id, pop: 1, def: 1, integ: 100 });
-        log('col', e.n + ' fonde une colonie sur ' + s.n + '.', [e.id]);
-        rep(e, 'bld', true, 'colonie fondée sur ' + s.n);
-      }
-    } else if (b === 'balise') {
-      s.bld.balise = e.id + 1;
-      rep(e, 'bld', true, 'balise active à ' + s.n);
-      if (e.id === 0) log('int', 'Balise de détection active à ' + s.n + '.', [0]);
-    } else if (b === 'mine') {
-      s.bld.mine = e.id + 1;
-      rep(e, 'bld', true, 'station minière à ' + s.n);
-    } else if (b === 'tourelle') {
-      s.bld.tour = (s.bld.tour || 0) + 1;
-      s.def += 3;
-      rep(e, 'bld', true, 'tourelle installée à ' + s.n);
-    } else if (b === 'chantier') {
-      s.bld.chantier = 1;
-      rep(e, 'bld', true, 'chantier naval ouvert à ' + s.n);
-      if (e.id === 0) log('col', 'Nouveau chantier naval à ' + s.n + '.', [0]);
-    }
-    u.m = null;
+    if (!u.path.length) bldWork(u, e, G.sys[u.m.to]);
+    return;
+  }
+  const target = bldTarget(e);
+  if (!target) {
     u.state = 'idle';
     return;
   }
-  const t = bldTarget(e);
-  if (!t) {
-    u.state = 'idle';
-    return;
-  }
-  sendTo(u, t[0]);
-  u.m = { to: t[0], b: t[1], t0: G.tick };
+  sendTo(u, target[0]);
+  u.m = { to: target[0], b: target[1], t0: G.tick };
   u.state = 'mission';
 }
 
