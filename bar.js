@@ -786,6 +786,33 @@ function viewScene(dt) {
   viewMarkers();
   return label;
 }
+/* mode discret : la barre reste en veille et ne s'allume que pour les alertes importantes, les décisions et la
+   fin de partie. Un cran de molette ou un clic réveille les vues le temps de la navigation */
+let quiet = false;
+try {
+  quiet = localStorage.getItem('orionDiscret') === '1';
+} catch (e) {}
+const standby = () => quiet && navT <= 0 && !tutOn;
+function paintQuiet() {
+  const b = $('discBtn');
+  b.textContent = quiet ? 'Mode discret : activé' : 'Mode discret';
+  b.setAttribute('aria-pressed', quiet);
+}
+function setQuiet(on) {
+  quiet = on;
+  try {
+    localStorage.setItem('orionDiscret', quiet ? '1' : '0');
+  } catch (e) {}
+  paintQuiet();
+}
+$('discBtn').onclick = () => setQuiet(!quiet);
+paintQuiet();
+/* veille : un seul point qui respire en bas à gauche, rouge quand la Ligue est en guerre */
+function standbyScene() {
+  const atWar = majors().some(o => hostile(0, o.id));
+  px(0, H - 1, atWar ? [255, 60, 50] : [80, 190, 255], 0.2 + 0.15 * Math.sin(tt * 1.5));
+  return 'Mode discret : en veille. Molette ou clic pour afficher les vues.';
+}
 /* choisit et dessine l'écran du moment ; renvoie son libellé pour la page */
 function barScene(dt) {
   const decision = decActive();
@@ -796,7 +823,7 @@ function barScene(dt) {
     vDec(decision, dt);
     return 'Décision : ' + decision.title;
   }
-  return viewScene(dt);
+  return standby() ? standbyScene() : viewScene(dt);
 }
 /* recopie le tampon sur le canevas : un carré par LED, puis un léger halo */
 function blit() {
@@ -837,6 +864,8 @@ function barFrame(elapsed) {
   seeLogs();
   if (navT > 0) navT -= dt;
   if (gap > 0) gap -= dt;
+  /* en mode discret, seules les alertes importantes interrompent la veille */
+  while (quiet && !tutOn && notifQ.length && !notifQ[0].big) notifQ.shift();
   if (!cine && notifQ.length && gap <= 0) cine = { ...notifQ.shift(), t: 0 };
   const label = barScene(dt);
   blit();

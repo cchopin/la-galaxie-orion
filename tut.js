@@ -107,7 +107,7 @@ const TUT = [
   {
     t: 'Où tout se règle',
     v: 'carte',
-    h: "<p>L'onglet <b>Doctrine</b> fixe les effectifs cibles de chaque type et le comportement de chaque type d'unité. <b>Aide</b> explique chaque terme du jeu (traité, guerre, intégrité). <b>Statistiques</b> mesure le volume rapporté, le rythme de construction et le succès des combats. <b>Économie et logistique</b> montre d'où viennent les ressources et ce qu'elles coûtent. <b>Renseignement</b> dit ce que la Ligue sait, et depuis quand.</p><p>Le <b>centre d'alertes</b> de la Synthèse signale ce qui bloque, avec un bouton qui applique la correction conseillée. Les <b>objectifs</b> donnent des récompenses, et trois victoires sont possibles : domination, ascension ou <b>porte stellaire</b>, un grand projet financé par les excédents. Bonne partie.</p>",
+    h: "<p>Pour un bureau calme, le <b>mode discret</b>, sous les commandes de la barre, n'allume l'écran que pour les alertes importantes et les décisions.</p><p>L'onglet <b>Doctrine</b> fixe les effectifs cibles de chaque type et le comportement de chaque type d'unité. <b>Aide</b> explique chaque terme du jeu (traité, guerre, intégrité). <b>Statistiques</b> mesure le volume rapporté, le rythme de construction et le succès des combats. <b>Économie et logistique</b> montre d'où viennent les ressources et ce qu'elles coûtent. <b>Renseignement</b> dit ce que la Ligue sait, et depuis quand.</p><p>Le <b>centre d'alertes</b> de la Synthèse signale ce qui bloque, avec un bouton qui applique la correction conseillée. Les <b>objectifs</b> donnent des récompenses, et trois victoires sont possibles : domination, ascension ou <b>porte stellaire</b>, un grand projet financé par les excédents. Bonne partie.</p>",
     end: 1,
   },
 ];

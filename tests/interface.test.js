@@ -205,6 +205,37 @@ test('barre : l’affichage ne modifie pas la simulation', () => {
   assert.deepEqual(jouer(true), jouer(false));
 });
 
+test('mode discret : veille sombre, alertes importantes et décisions seulement, la molette réveille les vues', () => {
+  const S = partie(11, 60);
+  S.ev(
+    'G.log.forEach(l => (l._s = 1)); G.dec = []; cine = null; notifQ.length = 0; navT = 0; setQuiet(true)',
+  );
+  for (let i = 0; i < 20; i++) {
+    S.ev('barFrame(0.3)');
+    assert.ok(tampon(S, 'veille') <= 1, 'un seul point allumé en veille');
+  }
+  assert.ok(libelle(S).startsWith('Mode discret'), libelle(S));
+  assert.equal(S.ev("localStorage.getItem('orionDiscret')"), '1');
+  /* une alerte ordinaire est ignorée, une alerte importante passe */
+  S.ev(`log('sci', 'Percée : Extraction niveau 2.', [0])`);
+  images(S, 3, 0.3, 'après une percée');
+  assert.ok(libelle(S).startsWith('Mode discret'), 'percée ignorée : ' + libelle(S));
+  S.ev(`log('war', "Hégémonie Vaar déclare la guerre à Ligue d'Orion.", [1, 0])`);
+  images(S, 3, 0.3, 'alerte importante');
+  assert.ok(libelle(S).startsWith('Alerte : '), libelle(S));
+  S.ev('cine = null; notifQ.length = 0');
+  S.addDec('epave', { s: 5 });
+  S.ev('G.log.forEach(l => (l._s = 1))');
+  images(S, 3, 0.3, 'décision');
+  assert.ok(libelle(S).startsWith('Décision : '), libelle(S));
+  S.ev('G.dec = []; wheelB(1)');
+  images(S, 3, 0.3, 'réveil');
+  assert.ok(libelle(S).startsWith('Vue : '), libelle(S));
+  S.ev('navT = 0; setQuiet(false)');
+  images(S, 3, 0.3, 'mode normal');
+  assert.ok(libelle(S).startsWith('Vue : '), libelle(S));
+});
+
 test('tutoriel : quatorze étapes, chacune allume la barre et produit un texte lisible', () => {
   const S = partie(11, 20);
   S.ev('tutOpen()');

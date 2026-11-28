@@ -16,7 +16,7 @@ const PARTIES = [
 ];
 const PAGES = ['pgSynth', 'pgOps', 'pgLogi', 'pgIntel', 'pgDoct', 'pgStat', 'pgDip', 'pgAide', 'pgLog'];
 const VUES = ['vMap', 'vSys', 'vNotif', 'vTroops', 'vRes'];
-const LEGENDES = ['carte', 'systeme', 'notif', 'troupes', 'res', 'dec', 'alerte'];
+const LEGENDES = ['carte', 'systeme', 'notif', 'troupes', 'res', 'dec', 'alerte', 'veille'];
 const IMAGES = 40,
   PAS = 0.35;
 
@@ -80,11 +80,15 @@ function empreintesCommunes(S) {
   for (let i = 0; i < 300; i++) S.tick();
   S.ev('legOpen = true');
   for (const k of LEGENDES) {
-    S.ev(`legKey = null; view = ${Math.max(0, LEGENDES.indexOf(k)) % 5}; cine = ${k === 'alerte' ? '{}' : 'null'};
+    S.ev(`legKey = null; navT = 0; quiet = ${k === 'veille'}; view = ${Math.max(0, LEGENDES.indexOf(k)) % 5};
+          cine = ${k === 'alerte' ? '{}' : 'null'};
           G.dec = ${k === 'dec' ? '[{ id: 1, def: 0 }]' : '[]'}; snooze = 0; paintLegend(true)`);
     E['légende ' + k] = html(S.el('legend').innerHTML);
   }
-  S.ev('cine = null; G.dec = []; view = 0');
+  S.ev('cine = null; G.dec = []; view = 0; quiet = false');
+  S.ev(`${RAZ}; quiet = true`);
+  E.veille = filmer(S, `barFrame(${PAS}); tt -= ${PAS}`, 8);
+  S.ev('quiet = false');
   E.legendeCarte = html(S.ev('mapLegendFull()'));
   S.ev('tutOpen()');
   for (let i = 0; i < S.ev('TUT.length'); i++) {

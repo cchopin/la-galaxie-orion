@@ -148,6 +148,7 @@ input[type=checkbox]{width:18px;height:18px;accent-color:var(--acc)}
       <span class="pill" id="decPill" hidden></span>
       <div class="ctrl"><button class="hw" id="vL" aria-label="Molette, cran arrière">◀</button><button class="hw" id="bOK">Clic</button><button class="hw" id="vR" aria-label="Molette, cran avant">▶</button><button class="hw big" id="bStart" title="Bouton Start/Pause de la barre : valide une décision ou passe à la vue suivante">Start/Pause</button><button class="hw" id="bBack">Back</button></div>
       <p class="hint">Molette : naviguer ou choisir. Clic : zoomer ou valider. Start/Pause : valider, sinon vue suivante (il ne met pas le jeu en pause : la vitesse se règle à gauche). Back : retour ou reporter.</p>
+      <button class="ghost" id="discBtn" aria-pressed="false" title="La barre ne s'allume que pour les alertes importantes et les décisions">Mode discret</button>
       <button class="ghost" id="legBtn" aria-expanded="true" aria-controls="legend">Masquer la légende</button>
     </div>
   </section>
@@ -6169,6 +6170,10 @@ const AIDE = [
         "Quand la page est rouverte, le temps écoulé est rejoué au rythme choisi (×1 au plus), dans la limite d'une heure, et un résumé indique ce qui s'est passé. Les décisions en attente ont reçu leur choix par défaut. En pause, rien n'est rejoué.",
       ],
       [
+        'Mode discret',
+        "Bouton placé sous les commandes de la barre. La barre reste en veille, avec un seul point qui respire (bleu, ou rouge en guerre), et ne s'allume que pour les alertes importantes, les décisions et la fin de partie. Un cran de molette ou un clic affiche les vues pendant la navigation. Le choix est conservé d'une visite à l'autre.",
+      ],
+      [
         'Vitesse',
         "Réglée dans la barre latérale et conservée d'une visite à l'autre. « Bureau » avance d'un cycle toutes les 10 secondes : une partie dure une demi-journée et se suit du coin de l'œil. ×1 joue un cycle toutes les 2 secondes ; ×5 et ×20 servent à passer un moment calme.",
       ],
@@ -7508,6 +7513,33 @@ function viewScene(dt) {
   viewMarkers();
   return label;
 }
+/* mode discret : la barre reste en veille et ne s'allume que pour les alertes importantes, les décisions et la
+   fin de partie. Un cran de molette ou un clic réveille les vues le temps de la navigation */
+let quiet = false;
+try {
+  quiet = localStorage.getItem('orionDiscret') === '1';
+} catch (e) {}
+const standby = () => quiet && navT <= 0 && !tutOn;
+function paintQuiet() {
+  const b = $('discBtn');
+  b.textContent = quiet ? 'Mode discret : activé' : 'Mode discret';
+  b.setAttribute('aria-pressed', quiet);
+}
+function setQuiet(on) {
+  quiet = on;
+  try {
+    localStorage.setItem('orionDiscret', quiet ? '1' : '0');
+  } catch (e) {}
+  paintQuiet();
+}
+$('discBtn').onclick = () => setQuiet(!quiet);
+paintQuiet();
+/* veille : un seul point qui respire en bas à gauche, rouge quand la Ligue est en guerre */
+function standbyScene() {
+  const atWar = majors().some(o => hostile(0, o.id));
+  px(0, H - 1, atWar ? [255, 60, 50] : [80, 190, 255], 0.2 + 0.15 * Math.sin(tt * 1.5));
+  return 'Mode discret : en veille. Molette ou clic pour afficher les vues.';
+}
 /* choisit et dessine l'écran du moment ; renvoie son libellé pour la page */
 function barScene(dt) {
   const decision = decActive();
@@ -7518,7 +7550,7 @@ function barScene(dt) {
     vDec(decision, dt);
     return 'Décision : ' + decision.title;
   }
-  return viewScene(dt);
+  return standby() ? standbyScene() : viewScene(dt);
 }
 /* recopie le tampon sur le canevas : un carré par LED, puis un léger halo */
 function blit() {
@@ -7559,6 +7591,8 @@ function barFrame(elapsed) {
   seeLogs();
   if (navT > 0) navT -= dt;
   if (gap > 0) gap -= dt;
+  /* en mode discret, seules les alertes importantes interrompent la veille */
+  while (quiet && !tutOn && notifQ.length && !notifQ[0].big) notifQ.shift();
   if (!cine && notifQ.length && gap <= 0) cine = { ...notifQ.shift(), t: 0 };
   const label = barScene(dt);
   blit();
@@ -7947,6 +7981,14 @@ const LEG = {
       [led(['.a.', 'aaa', '.a.'], B), "Chiffre sous l'icône", 'Nombre de décisions en attente.'],
     ],
   },
+  veille: {
+    t: 'Mode discret',
+    d: 'La barre reste sombre et ne s’allume que pour les alertes importantes, les décisions et la fin de partie. Un cran de molette ou un clic affiche les vues pendant quelques secondes.',
+    it: [
+      [led(['.....', '.....', 'b....'], B), 'Point bleu qui respire', 'La partie tourne, rien à signaler.'],
+      [led(['.....', '.....', 'r....'], B), 'Point rouge qui respire', 'La Ligue est en guerre.'],
+    ],
+  },
   alerte: {
     t: 'Alerte',
     d: 'Un événement important interrompt la rotation des vues quelques secondes. Clic ou Back pour la fermer.',
@@ -7972,6 +8014,7 @@ let legKey = null,
 function barKey() {
   if (cine) return 'alerte';
   if (decActive()) return 'dec';
+  if (standby() && !G.winner) return 'veille';
   return ['carte', 'systeme', 'notif', 'troupes', 'res'][view];
 }
 function paintLegend(force) {
@@ -8196,7 +8239,7 @@ const TUT = [
   {
     t: 'Où tout se règle',
     v: 'carte',
-    h: "<p>L'onglet <b>Doctrine</b> fixe les effectifs cibles de chaque type et le comportement de chaque type d'unité. <b>Aide</b> explique chaque terme du jeu (traité, guerre, intégrité). <b>Statistiques</b> mesure le volume rapporté, le rythme de construction et le succès des combats. <b>Économie et logistique</b> montre d'où viennent les ressources et ce qu'elles coûtent. <b>Renseignement</b> dit ce que la Ligue sait, et depuis quand.</p><p>Le <b>centre d'alertes</b> de la Synthèse signale ce qui bloque, avec un bouton qui applique la correction conseillée. Les <b>objectifs</b> donnent des récompenses, et trois victoires sont possibles : domination, ascension ou <b>porte stellaire</b>, un grand projet financé par les excédents. Bonne partie.</p>",
+    h: "<p>Pour un bureau calme, le <b>mode discret</b>, sous les commandes de la barre, n'allume l'écran que pour les alertes importantes et les décisions.</p><p>L'onglet <b>Doctrine</b> fixe les effectifs cibles de chaque type et le comportement de chaque type d'unité. <b>Aide</b> explique chaque terme du jeu (traité, guerre, intégrité). <b>Statistiques</b> mesure le volume rapporté, le rythme de construction et le succès des combats. <b>Économie et logistique</b> montre d'où viennent les ressources et ce qu'elles coûtent. <b>Renseignement</b> dit ce que la Ligue sait, et depuis quand.</p><p>Le <b>centre d'alertes</b> de la Synthèse signale ce qui bloque, avec un bouton qui applique la correction conseillée. Les <b>objectifs</b> donnent des récompenses, et trois victoires sont possibles : domination, ascension ou <b>porte stellaire</b>, un grand projet financé par les excédents. Bonne partie.</p>",
     end: 1,
   },
 ];

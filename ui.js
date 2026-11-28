@@ -2568,6 +2568,10 @@ const AIDE = [
         "Quand la page est rouverte, le temps écoulé est rejoué au rythme choisi (×1 au plus), dans la limite d'une heure, et un résumé indique ce qui s'est passé. Les décisions en attente ont reçu leur choix par défaut. En pause, rien n'est rejoué.",
       ],
       [
+        'Mode discret',
+        "Bouton placé sous les commandes de la barre. La barre reste en veille, avec un seul point qui respire (bleu, ou rouge en guerre), et ne s'allume que pour les alertes importantes, les décisions et la fin de partie. Un cran de molette ou un clic affiche les vues pendant la navigation. Le choix est conservé d'une visite à l'autre.",
+      ],
+      [
         'Vitesse',
         "Réglée dans la barre latérale et conservée d'une visite à l'autre. « Bureau » avance d'un cycle toutes les 10 secondes : une partie dure une demi-journée et se suit du coin de l'œil. ×1 joue un cycle toutes les 2 secondes ; ×5 et ×20 servent à passer un moment calme.",
       ],

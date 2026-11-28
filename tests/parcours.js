@@ -332,6 +332,19 @@ async function barreLaterale(page) {
     signaler('légende', 'le bouton ne rétablit pas la légende');
   await page.locator('#tutBtn').click();
   await page.locator('#tut [data-tut="x"]').first().click();
+  /* mode discret : la barre passe en veille, puis revient */
+  await page.locator('#speed [data-sp="0"]').click();
+  await fermerAlertes(page);
+  await page.locator('#discBtn').click();
+  for (let i = 0; i < 30 && !(await libelleBarre(page)).startsWith('Mode discret'); i++) {
+    await fermerAlertes(page);
+    await pause(1000);
+  }
+  if (!(await libelleBarre(page)).startsWith('Mode discret'))
+    signaler('mode discret', 'la barre ne passe pas en veille : ' + (await libelleBarre(page)));
+  await verifier(page, 'mode discret');
+  await page.locator('#discBtn').click();
+  await page.locator('#speed [data-sp="1"]').click();
   await verifier(page, 'barre latérale');
   noter('Barre latérale : vitesses, légende, réouverture du tutoriel.');
 }

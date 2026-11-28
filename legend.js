@@ -260,6 +260,14 @@ const LEG = {
       [led(['.a.', 'aaa', '.a.'], B), "Chiffre sous l'icône", 'Nombre de décisions en attente.'],
     ],
   },
+  veille: {
+    t: 'Mode discret',
+    d: 'La barre reste sombre et ne s’allume que pour les alertes importantes, les décisions et la fin de partie. Un cran de molette ou un clic affiche les vues pendant quelques secondes.',
+    it: [
+      [led(['.....', '.....', 'b....'], B), 'Point bleu qui respire', 'La partie tourne, rien à signaler.'],
+      [led(['.....', '.....', 'r....'], B), 'Point rouge qui respire', 'La Ligue est en guerre.'],
+    ],
+  },
   alerte: {
     t: 'Alerte',
     d: 'Un événement important interrompt la rotation des vues quelques secondes. Clic ou Back pour la fermer.',
@@ -285,6 +293,7 @@ let legKey = null,
 function barKey() {
   if (cine) return 'alerte';
   if (decActive()) return 'dec';
+  if (standby() && !G.winner) return 'veille';
   return ['carte', 'systeme', 'notif', 'troupes', 'res'][view];
 }
 function paintLegend(force) {
