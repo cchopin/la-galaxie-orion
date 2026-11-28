@@ -1,0 +1,15 @@
+{
+  "name": "orion-busy-bar",
+  "private": true,
+  "scripts": {
+    "build": "python3 build.py",
+    "test": "node --test tests/sim.test.js",
+    "lint": "eslint sim.js ui.js bar_base.js bar.js legend.js tut.js loop.js",
+    "format": "prettier --write *.js tests/*.js"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5",
+    "playwright": "^1.65.1",
+    "prettier": "^3.10.1"
+  }
+}
