@@ -117,3 +117,7 @@ Les autres fichiers restent des scripts concaténés, pour deux raisons :
 ## Portage sur la BUSY Bar
 
 À préparer, pas encore commencé. Les contraintes vérifiées dans la documentation officielle et leurs conséquences sont dans `docs/plan.md`, ainsi que la voie ouverte par le firmware alternatif VeryBUSY, dont l'API JavaScript affiche une image complète de 72x16 pixels : `framePixels()` dans `bar.js` livre déjà l'image de la barre à ce format. La cible est le firmware VeryBUSY. L'état de jeu pèse 127 Kio en JSON sur la page et 87 Kio avec les limites prévues pour la barre (`setLimits`), pour un tas de 128 à 512 Kio qui doit aussi contenir le programme. Prochaine étape : une mesure dans le moteur JerryScript.
+
+## Licence
+
+MIT, voir le fichier `LICENSE`.

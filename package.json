@@ -16,5 +16,6 @@
     "eslint": "^9.39.5",
     "playwright": "^1.65.1",
     "prettier": "^3.10.1"
-  }
+  },
+  "license": "MIT"
 }
