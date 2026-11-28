@@ -4,6 +4,8 @@ Plan établi le 28 novembre 2026 à partir de `docs/mesures.md`. L'étape 2 ne c
 
 ## Étape 2 : qualité du code
 
+État au 28 novembre 2026 : terminée. Lint à 0 avertissement, 88 tests, `golden.json` et batterie identiques. Le bilan chiffré est à la fin de `docs/mesures.md`. Restent deux défauts en attente d'une décision : le libellé de l'alerte « stock au plafond » et la police chargée depuis Google Fonts. Le texte ci-dessous est le plan d'origine.
+
 Règle commune : `tests/golden.json` reste identique, la batterie donne les mêmes 48 résultats et le parcours reste sans anomalie après chaque commit. Objectif final : 0 avertissement de lint au lieu de 46.
 
 | Lot | Contenu | Commits prévus | Avertissements levés |

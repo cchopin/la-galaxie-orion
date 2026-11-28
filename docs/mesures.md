@@ -165,3 +165,31 @@ Limites du parcours : il s'appuie sur les fonctions globales de la page (`tick`,
 | Constructeurs inactifs 91 % du temps | 92 % | Proche |
 | Parties de 35 à 55 minutes à x1 | médiane 55 min, de 27 à 89 min | Les parties mesurées ici sont un peu plus longues |
 | Sauvegarde d'environ 170 Ko | 183 Kio en médiane, 202 au plus | Un peu plus lourde en fin de partie |
+
+## État après l'étape 2
+
+Relevé du 28 novembre 2026, à la fin du refactoring sans changement de règle.
+
+| Mesure | Avant | Après |
+|---|---|---|
+| Avertissements de lint | 46 | 0 |
+| Tests unitaires | 16 | 88 |
+| `tests/golden.json` | référence | identique |
+| Batterie, 48 parties | référence | identique, partie par partie (issue, décisions, inactivité, blocages, taille de la sauvegarde) |
+| Parcours d'interface | aucune anomalie | aucune anomalie, cinq passages de suite |
+| Temps par cycle | 1,1 ms | 0,9 ms, écart dans le bruit de mesure |
+
+La batterie étant identique, tous les chiffres de jeu ci-dessus restent la référence pour l'étape 3.
+
+Changements visibles, hors refactoring, chacun dans son commit :
+
+- La barre a son propre aléa : une partie donne le même résultat, affichée ou non. Les parties jouées dans la page ne suivent donc plus exactement la même histoire qu'avant pour une graine donnée ; les états de `golden.json`, calculés sans interface, ne changent pas.
+- L'écran de fin de la barre affiche le type de victoire en entier, en alternance avec le cycle de fin et l'invitation à cliquer.
+- La légende revient à la fermeture du tutoriel si elle était ouverte.
+- La carte « Coûts de production » affiche la soute réelle des extracteurs, améliorations comprises.
+- Le libellé sous la barre a une hauteur fixe de deux lignes : les boutons du tutoriel ne bougent plus d'un pixel selon le texte.
+
+Deux défauts trouvés par le parcours pendant cette étape :
+
+- Le libellé de hauteur variable ci-dessus, présent dans les sources d'origine.
+- Une régression introduite puis corrigée dans la même étape : l'écran de fin se figeait quand une partie terminée était rechargée, à cause d'un pas de temps négatif à la première image. Le pas de temps est désormais borné à zéro et un test couvre le cas.

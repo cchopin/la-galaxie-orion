@@ -1,39 +1,63 @@
 # Orion, centre d'opérations
 
-Jeu 4X spatial automatique pour la BUSY Bar, avec un tableau de bord web de configuration.
+Jeu 4X spatial automatique pour la BUSY Bar, avec un tableau de bord web de configuration. La barre (72x16 LED) affiche la partie et pose les décisions ; la page règle la doctrine des unités. Pour l'instant tout tourne dans la page, où la barre est simulée dans un canevas.
 
 ## Organisation
 
-- `sim.js` : simulation pure, sans interface. Aléa déterministe, état complet dans `G`.
-- `ui.js` : pages du tableau de bord.
-- `bar_base.js`, `bar.js` : rendu LED 72x16 et commandes de la barre.
-- `legend.js`, `tut.js`, `loop.js` : légende, tutoriel, boucle principale.
+- `sim.js` : simulation pure, sans interface. Aléa déterministe, état complet dans `G`, un appel à `tick` par cycle. Les valeurs d'équilibrage sont des constantes nommées en tête de fichier.
+- `ui.js` : pages du tableau de bord, construites en HTML avec quelques assistants (`table`, `tr`, `mini`, `segments`, `stepper`, `card`, `meter`).
+- `bar_base.js`, `bar.js` : primitives pixel, polices, vues de la barre, écran de décision, alertes, écran de fin, commandes.
+- `legend.js`, `tut.js`, `loop.js` : légende contextuelle, tutoriel, boucle principale.
 - `shell.html` : structure et styles.
-- `build.py` : assemble le tout dans `index.html`.
-- `tests/` : tests unitaires de la simulation, états de référence, batterie de simulation et parcours d'interface.
-- `docs/` : mesures de référence et plan de travail.
+- `build.py` : assemble le tout dans `index.html`, un seul fichier autonome.
+- `tests/` : tests, états de référence, batterie de simulation et parcours d'interface.
+- `docs/` : mesures de référence (`mesures.md`) et plan de travail (`plan.md`).
 
 ## Commandes
 
 ```
-npm run build
-npm test
-npm run lint
+npm install          # eslint, prettier, playwright
+npm run build        # assemble index.html
+npm test             # tests unitaires, environ 25 s
+npm run lint         # 0 avertissement attendu
 npm run format
-npm run batterie
-npm run parcours
+npm run batterie     # 48 parties simulées, environ 15 s
+npm run parcours     # parcours de l'interface dans un navigateur, environ 45 s
+npm run rendu        # compare le rendu à sa référence
 ```
 
-`npm install` installe eslint, prettier et playwright. Le parcours utilise Google Chrome s'il est installé, sinon le Chromium de Playwright (`npx playwright install chromium`).
+Avant chaque commit : `npm run format`, `npm run lint`, `npm test` et `npm run build` doivent passer. Le parcours utilise Google Chrome s'il est installé, sinon le Chromium de Playwright (`npx playwright install chromium`).
+
+## Règles de non-régression
+
+- Un refactoring ne change pas le comportement : `tests/golden.json` (état après 700 cycles pour trois graines) et `tests/golden-rendu.json` (empreintes du HTML des pages et des tampons de la barre) restent identiques.
+- Un changement de règle de jeu se fait dans un commit séparé, qui régénère `golden.json` et l'explique.
+- Un changement voulu de l'affichage régénère la référence de rendu avec `node tests/rendu.js --ecrire`, dans le commit qui fait ce changement.
+- La barre ne tire jamais dans l'aléa de la simulation : elle a son propre générateur (`barRnd`). Une partie donne le même résultat, affichée ou non.
 
 ## Tests
 
-`tests/sim.test.js` couvre le déterminisme, la génération de galaxie, les invariants sur 1 200 cycles, les règles (effectif, améliorations, traités, décisions, sabotage, porte stellaire, victoire, capture, campagne) et la reprise après sauvegarde.
+| Fichier | Contenu |
+|---|---|
+| `tests/sim.test.js` | Déterminisme, génération de galaxie, invariants sur 1 200 cycles, effectif, traités, porte stellaire, capture, sauvegarde |
+| `tests/decisions.test.js` | Les dix décisions de `DEC` : fiche affichée et effet de chaque option, file d'attente, expiration |
+| `tests/regles.test.js` | Objectifs, extraction et régénération des gisements, améliorations, exploration et rapports, pirates, sièges, campagne, victoires |
+| `tests/interface.test.js` | Interface chargée dans Node avec un faux document : tampon 72x16 de chaque vue, décisions, alertes, tutoriel, pages sans « undefined » ni « NaN », rattrapage après absence, référence de rendu |
+| `tests/module.test.js` | `sim.js` importé comme module ES rejoue les états de référence |
+| `tests/batterie.js` | 12 graines x 4 profils de joueur : issue des parties, décisions, inactivité, blocages, taille de la sauvegarde, temps par cycle, invariants |
+| `tests/parcours.js` | Navigateur réel : tutoriel, tous les boutons, commandes de la barre, décisions, rechargement, absence, écrans de fin, quatre largeurs |
 
-`tests/golden.json` contient l'état attendu après 700 cycles pour trois graines. Un changement volontaire des règles impose de le régénérer.
+`tests/load.js` charge la simulation seule (`loadSim`) ou toute l'interface (`loadUI`). Sa fonction `ev` évalue une expression dans la portée du jeu, ce qui donne accès aux fonctions internes sans les exporter.
 
-`tests/batterie.js` joue 12 graines avec 4 profils de joueur et mesure l'issue des parties, les décisions, l'inactivité des unités, les blocages, la taille de la sauvegarde et le temps par cycle, en contrôlant les invariants. `tests/parcours.js` déroule l'interface dans un navigateur : tutoriel, tous les boutons, commandes de la barre, décisions, rechargement, quatre largeurs d'écran. Les résultats de référence sont dans `docs/mesures.md`.
+## Modules ES
 
-## Dette connue
+`sim.js` est un module ES : il se termine par un bloc d'export (simulation, tables, `getGame`, `setGame`) et peut être importé tel quel, par les tests comme par un futur portage sur la barre. `build.py` et `tests/load.js` retirent ce bloc pour le charger comme un script classique.
 
-Le lint signale encore des fonctions trop longues ou trop complexes, surtout dans `ui.js` (pages Doctrine, Logistique, Opérations, alertes) et dans `sim.js` (`bldTarget`, `aiExt`, `economy`).
+Les autres fichiers restent des scripts concaténés, pour deux raisons :
+
+- La sortie doit rester un seul fichier HTML ouvrable directement. Une page ouverte en `file://` ne peut pas importer de modules voisins et un module écrit dans la page ne peut pas en importer un autre : la concaténation reste donc nécessaire dans tous les cas.
+- `ui.js`, `bar.js`, `legend.js` et `tut.js` partagent une trentaine de variables modifiables (page et vue courantes, vitesse, sélection, alerte en cours, partie `G` elle-même). Un module ne peut pas réaffecter une variable importée : les convertir demande de regrouper d'abord cet état dans des objets, ce qui est un chantier à part, à mener avec le portage.
+
+## Portage sur la BUSY Bar
+
+À préparer, pas encore commencé. Les contraintes vérifiées dans la documentation officielle et leurs conséquences sont dans `docs/plan.md`. Points d'attention suivis par la batterie : taille de l'état (environ 183 Kio en JSON aujourd'hui, pour un tas de 128 à 512 Kio) et temps par cycle.
