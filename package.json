@@ -7,7 +7,8 @@
     "lint": "eslint sim.js ui.js bar_base.js bar.js legend.js tut.js loop.js",
     "format": "prettier --write *.js tests/*.js",
     "batterie": "node tests/batterie.js",
-    "parcours": "node tests/parcours.js"
+    "parcours": "node tests/parcours.js",
+    "rendu": "node tests/rendu.js"
   },
   "devDependencies": {
     "eslint": "^9.39.5",

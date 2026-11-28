@@ -1,0 +1,268 @@
+// Interface chargée avec un faux document : rendu de la barre, pages, commandes, rattrapage après absence.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('fs');
+const { loadUI } = require('./load.js');
+const { empreintes, ecarts, REFERENCE } = require('./rendu.js');
+
+const L = 72,
+  H = 16;
+const partie = (seed = 11, cycles = 0) => {
+  const S = loadUI();
+  S.ev(`G = newGame(${seed}); AWAY = null; buildPix()`);
+  for (let i = 0; i < cycles; i++) S.tick();
+  return S;
+};
+/* le tampon reste un 72x16 RVB de valeurs finies ; renvoie le nombre de pixels allumés */
+const tampon = (S, quoi) => {
+  const buf = S.ev('buf');
+  assert.equal(buf.length, L * H * 3, quoi + ' : taille du tampon');
+  let allumes = 0;
+  for (let i = 0; i < buf.length; i += 3) {
+    for (let c = 0; c < 3; c++)
+      assert.ok(Number.isFinite(buf[i + c]) && buf[i + c] >= 0, quoi + ' : valeur ' + buf[i + c]);
+    if (buf[i] + buf[i + 1] + buf[i + 2] > 30) allumes++;
+  }
+  return allumes;
+};
+const images = (S, n, dt, quoi) => {
+  let max = 0;
+  for (let i = 0; i < n; i++) {
+    S.ev(`barFrame(${dt})`);
+    max = Math.max(max, tampon(S, quoi));
+  }
+  assert.ok(max > 0, quoi + ' : la barre reste éteinte');
+  return max;
+};
+const libelle = S => S.el('vname').textContent;
+const lisible = (s, quoi) => {
+  const m = String(s)
+    .replace(/<[^>]*>/g, ' ')
+    .match(/.{0,30}\b(undefined|NaN)\b.{0,30}/);
+  assert.equal(m, null, quoi + ' : « ' + (m && m[0]) + ' »');
+  assert.ok(!/="[^"]*\b(undefined|NaN)\b[^"]*"/.test(s), quoi + ' : attribut invalide');
+};
+const PAGES = ['synth', 'ops', 'logi', 'intel', 'doct', 'stat', 'dip', 'aide', 'log'];
+const NOMS_VUES = ['Carte', 'Système', 'Notifications', 'Troupes', 'Ressources'];
+
+test('barre : chaque vue produit un tampon de 72x16 sans exception', () => {
+  for (const cycles of [0, 300, 900]) {
+    const S = partie(11, cycles);
+    S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []');
+    for (let v = 0; v < 5; v++) {
+      S.ev(`cine = null; notifQ.length = 0; setView(${v}); navT = 60`);
+      images(S, 60, 0.3, NOMS_VUES[v] + ' au cycle ' + cycles);
+      assert.ok(libelle(S).startsWith('Vue : ' + NOMS_VUES[v]), libelle(S));
+    }
+  }
+});
+
+test('barre : la rotation automatique enchaîne les cinq vues', () => {
+  const S = partie(11, 200);
+  S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; setView(0)');
+  const vues = new Set();
+  for (let i = 0; i < 400; i++) {
+    S.ev('barFrame(0.25)');
+    tampon(S, 'rotation');
+    vues.add(libelle(S).split(' · ')[0]);
+  }
+  assert.deepEqual([...vues].sort(), NOMS_VUES.map(n => 'Vue : ' + n).sort());
+});
+
+test('barre : la vue système affiche chaque système connu et un écran pour un système inconnu', () => {
+  const S = partie(4242, 600);
+  S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; setView(1); navT = 1e9');
+  for (const id of S.ev('knownList()')) {
+    S.ev(`zoomSys = ${id}`);
+    images(S, 12, 0.7, 'système ' + id);
+  }
+  const inconnu = S.G.sys.find(s => !S.G.emp[0].intel[s.id]);
+  if (inconnu) {
+    S.ev(`zoomSys = ${inconnu.id}`);
+    images(S, 3, 0.5, 'système inconnu');
+  }
+});
+
+test('barre : chaque type de décision affiche ses fiches puis sa question, et se valide au clic', () => {
+  const S = partie(11, 100);
+  const ext = S.units(S.G.emp[0], 'ext')[0];
+  const cas = {
+    convoi: { u: ext.id, s: ext.loc, n: 2 },
+    colonie: { a: 5, b: 9 },
+    marchand: { r: 'metal', sens: 'vente' },
+    sabotage: { o: 1 },
+    aide: { o: 2, f: 1 },
+    gisement: { s: 5, r: 'metal', amt: 800 },
+    traite: { o: 2 },
+    paix: { o: 1 },
+    anomalie: { s: 5 },
+    epave: { s: 5 },
+  };
+  assert.deepEqual(Object.keys(cas).sort(), Object.keys(S.DEC).sort());
+  for (const k in cas) {
+    S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; cine = null; notifQ.length = 0');
+    S.addDec(k, cas[k]);
+    S.ev('G.log.forEach(l => (l._s = 1))');
+    images(S, 100, 0.25, 'décision ' + k);
+    assert.ok(libelle(S).startsWith('Décision : '), k + ' : ' + libelle(S));
+    S.ev('wheelB(1)');
+    S.ev('wheelB(1)');
+    images(S, 4, 0.25, 'question ' + k);
+    S.ev('cine = null; notifQ.length = 0; clickB()');
+    assert.equal(S.G.dec.length, 0, k + ' validée');
+  }
+});
+
+test('barre : Back reporte une décision, la suivante reprend la main', () => {
+  const S = partie(11, 50);
+  S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; cine = null; notifQ.length = 0');
+  S.addDec('epave', { s: 5 });
+  S.ev('G.log.forEach(l => (l._s = 1))');
+  images(S, 3, 0.2, 'décision');
+  S.ev('backB()');
+  images(S, 3, 0.2, 'après report');
+  assert.ok(libelle(S).startsWith('Vue : '), libelle(S));
+  assert.equal(S.G.dec.length, 1, 'la décision attend toujours');
+  images(S, 240, 0.2, 'fin du report');
+  assert.ok(libelle(S).startsWith('Décision : '), 'le report dure 45 secondes');
+});
+
+test('barre : une alerte importante interrompt les vues puis rend la main', () => {
+  const S = partie(11, 50);
+  S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []; cine = null; notifQ.length = 0');
+  S.ev(`log('war', "Hégémonie Vaar déclare la guerre à Ligue d'Orion.", [1, 0])`);
+  images(S, 4, 0.3, 'alerte');
+  assert.ok(libelle(S).startsWith('Alerte : '), libelle(S));
+  images(S, 120, 0.3, 'après alerte');
+  assert.ok(libelle(S).startsWith('Vue : '), libelle(S));
+});
+
+test('barre : écrans de victoire et de défaite', () => {
+  for (const [e, attendu] of [
+    [0, 'Victoire'],
+    [2, 'Défaite'],
+  ]) {
+    const S = partie(11, 50);
+    S.ev(
+      `G.log.forEach(l => (l._s = 1)); G.dec = []; G.winner = { e: ${e}, k: 'Porte stellaire', t: G.tick }`,
+    );
+    images(S, 40, 0.3, attendu);
+    assert.ok(libelle(S).startsWith(attendu), libelle(S));
+  }
+});
+
+test('barre : les commandes ne lèvent aucune exception, quelle que soit la vue', () => {
+  const S = partie(11, 300);
+  S.ev('G.log.forEach(l => (l._s = 1)); G.dec = []');
+  for (let v = 0; v < 5; v++)
+    for (const cmd of [
+      'wheelB(1)',
+      'wheelB(-1)',
+      'clickB()',
+      'startB()',
+      'backB()',
+      'wheelB(1)',
+      'clickB()',
+    ]) {
+      S.ev(`cine = null; setView(${v})`);
+      S.ev(cmd);
+      images(S, 2, 0.2, cmd + ' en vue ' + v);
+    }
+});
+
+test('tutoriel : quatorze étapes, chacune allume la barre et produit un texte lisible', () => {
+  const S = partie(11, 20);
+  S.ev('tutOpen()');
+  assert.equal(S.ev('TUT.length'), 14);
+  assert.equal(S.ev('speed'), 0, 'la partie est en pause pendant la visite');
+  for (let i = 0; i < 14; i++) {
+    S.ev(`tutI = ${i}; paintTut()`);
+    images(S, 30, 0.3, 'étape ' + (i + 1));
+    assert.ok(libelle(S).startsWith('Tutoriel : '));
+    const h = S.el('tut').innerHTML;
+    lisible(h, 'étape ' + (i + 1));
+    assert.ok(h.includes('étape ' + (i + 1) + ' sur 14'));
+    assert.equal((h.match(/<button/g) || []).length, 3, 'trois boutons à chaque étape');
+  }
+  S.ev('tutClose()');
+  assert.equal(S.ev('speed'), 1);
+});
+
+test('pages : chaque page se construit sans « undefined » ni « NaN », à tout moment de la partie', () => {
+  for (const [seed, cycles] of [
+    [11, 0],
+    [11, 1],
+    [4242, 500],
+    [90210, 1500],
+  ]) {
+    const S = partie(seed, cycles);
+    for (const pg of PAGES) {
+      S.ev(`page = '${pg}'; dirty = true; render()`);
+      const h = S.el('panel').innerHTML;
+      assert.ok(h.length > 200, pg + ' : page vide');
+      lisible(h, pg + ' graine ' + seed + ' cycle ' + cycles);
+    }
+    for (const k of ['carte', 'systeme', 'notif', 'troupes', 'res']) {
+      S.ev(
+        `legOpen = true; view = ${['carte', 'systeme', 'notif', 'troupes', 'res'].indexOf(k)}; paintLegend(true)`,
+      );
+      lisible(S.el('legend').innerHTML, 'légende ' + k);
+    }
+  }
+});
+
+test('pages : la fiche de fin et le centre d’alertes restent lisibles', () => {
+  const S = partie(4242, 800);
+  lisible(S.ev('alertHTML()'), 'alertes');
+  S.ev(`G.winner = { e: 0, k: 'Porte stellaire', t: G.tick }; page = 'synth'; dirty = true; render()`);
+  const h = S.el('panel').innerHTML;
+  assert.ok(h.includes('Victoire : porte stellaire'));
+  lisible(h, 'fin');
+  assert.equal(S.ev('META.wins'), 1, 'la victoire est comptée une seule fois');
+  S.ev('dirty = true; render()');
+  assert.equal(S.ev('META.wins'), 1);
+});
+
+test('absence : moins de 90 secondes ne rejoue rien', () => {
+  const S = partie(11, 40);
+  S.ev('G.saved = Date.now() - 60e3; catchUp()');
+  assert.equal(S.G.tick, 40);
+  assert.equal(S.ev('AWAY'), null);
+});
+
+test('absence : un cycle toutes les 2 secondes, avec un rapport chiffré', () => {
+  const S = partie(11, 40);
+  S.ev('G.saved = Date.now() - 600e3; catchUp()');
+  assert.equal(S.G.tick, 340);
+  const A = S.ev('AWAY');
+  assert.equal(A.n, 300);
+  assert.equal(A.cap, false);
+  assert.ok(A.d > 0, 'des ressources ont été rapportées');
+  lisible(S.ev('awayHTML()'), 'rapport d’absence');
+});
+
+test('absence : rattrapage plafonné à 1 800 cycles', () => {
+  const S = partie(11, 0);
+  S.ev('G.saved = Date.now() - 6 * 3600e3; catchUp()');
+  assert.ok(S.G.tick === 1800 || S.G.winner, 'cycle ' + S.G.tick);
+  assert.equal(S.ev('AWAY.cap'), true);
+});
+
+test('absence : une partie terminée n’est pas rejouée', () => {
+  const S = partie(11, 10);
+  S.ev(`G.winner = { e: 0, k: 'Domination', t: 10 }; G.saved = Date.now() - 600e3; catchUp()`);
+  assert.equal(S.G.tick, 10);
+});
+
+test('sauvegarde : écrite puis relue à l’identique', () => {
+  const S = partie(11, 120);
+  S.ev('save()');
+  const relu = S.ev('load()');
+  assert.equal(relu.tick, 120);
+  assert.equal(JSON.stringify(relu), JSON.stringify(S.G));
+});
+
+test('non-régression du rendu : pages, légendes, tutoriel et tampons de la barre', () => {
+  const d = ecarts(JSON.parse(fs.readFileSync(REFERENCE, 'utf8')), empreintes());
+  assert.deepEqual(d, [], 'rendu modifié (node tests/rendu.js --ecrire si le changement est voulu)');
+});
