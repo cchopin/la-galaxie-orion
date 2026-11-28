@@ -2076,6 +2076,13 @@ const STAT_DEC = {
   epave: 'Épave',
   raid: 'Raid pirate',
   ultimatum: 'Ultimatum',
+  refugies: 'Réfugiés',
+  tempete: 'Tempête ionique',
+  greve: 'Grève au chantier',
+  mercenaires: 'Mercenaires',
+  percee: 'Percée scientifique',
+  comete: 'Comète',
+  transfuge: 'Transfuge',
   alliance: 'Alliance',
 };
 const totalDeliv = e => RES.reduce((a, k) => a + e.stats.deliv[k], 0);
@@ -2547,6 +2554,10 @@ const AIDE = [
       [
         'Décision',
         "Question posée sur la barre, avec ses cartes de contexte. Sans réponse après 30 cycles, le choix par défaut s'applique, selon le tempérament réglé dans Doctrine. Trois décisions au plus attendent en même temps.",
+      ],
+      [
+        "Situations d'ambiance",
+        "Quand la barre est restée 120 cycles sans nouvelle décision, une situation sans urgence se présente, toujours celle qui n'a pas été vue depuis le plus longtemps. Réfugiés : les accueillir coûte 40 énergie et augmente la population de la capitale. Tempête ionique : rappeler les extracteurs arrête le site 30 cycles, continuer expose chaque unité présente à une avarie une fois sur deux. Grève au chantier : payer 50 crédits ou subir 15 cycles de retard. Mercenaires : deux gardes pour 120 crédits. Percée scientifique : un demi-niveau dans l'un de deux domaines. Comète : l'exploiter rapporte 120 métal et 60 cristaux au risque d'attirer des pillards, l'observer fait avancer la recherche. Transfuge : l'accueillir livre les cartes du rival et de la recherche pour −10 de relation, le livrer vaut +8.",
       ],
       [
         'Campagne',

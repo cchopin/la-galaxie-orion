@@ -23,6 +23,13 @@ const NOMS_DEC = {
   epave: 'Épave',
   raid: 'Raid pirate',
   ultimatum: 'Ultimatum',
+  refugies: 'Réfugiés',
+  tempete: 'Tempête ionique',
+  greve: 'Grève au chantier',
+  mercenaires: 'Mercenaires',
+  percee: 'Percée scientifique',
+  comete: 'Comète',
+  transfuge: 'Transfuge',
 };
 const NOMS_TYPES = {
   exp: 'Explorateurs',
@@ -73,6 +80,18 @@ function choixActif(S, d) {
     case 'raid':
       /* défendre si les gardes sont au moins aussi nombreux que les pillards, sinon payer si possible */
       return S.units(p, 'gar').length >= d.n ? 0 : p.res.credits >= S.ev('raidTribute()') ? 1 : 0;
+    case 'refugies':
+      return p.res.energie >= 80 ? 0 : 1;
+    case 'greve':
+      return p.res.credits >= 100 ? 0 : 1;
+    case 'mercenaires':
+      return p.res.credits >= 220 ? 0 : 1;
+    case 'transfuge':
+      return 1;
+    case 'tempete':
+    case 'percee':
+    case 'comete':
+      return 0;
     case 'ultimatum':
       /* payer face à plus fort que soi, refuser sinon */
       return S.combatPow(p) < S.combatPow(o) * 0.9 && p.res.credits >= S.ev('ultimatumTribute()') ? 0 : 1;
@@ -378,10 +397,21 @@ function resume(R, opts) {
   const types = {};
   for (const r of R) for (const k in r.parType) types[k] = (types[k] || 0) + r.parType[k];
   const cyclesTot = R.reduce((a, r) => a + r.fin, 0);
-  out.push('| Type | Total | Pour 1 000 cycles |');
-  out.push('|---|---|---|');
+  const decisionsTot = Object.values(types).reduce((a, b) => a + b, 0);
+  out.push('| Type | Total | Pour 1 000 cycles | Part |');
+  out.push('|---|---|---|---|');
   for (const [k, v] of Object.entries(types).sort((a, b) => b[1] - a[1]))
-    out.push('| ' + (NOMS_DEC[k] || k) + ' | ' + v + ' | ' + f1((v * 1000) / cyclesTot) + ' |');
+    out.push(
+      '| ' +
+        (NOMS_DEC[k] || k) +
+        ' | ' +
+        v +
+        ' | ' +
+        f1((v * 1000) / cyclesTot) +
+        ' | ' +
+        pc(v / decisionsTot) +
+        ' |',
+    );
   out.push('');
   out.push(
     'Plus long creux sans nouvelle décision, par partie : médiane ' +
@@ -398,6 +428,13 @@ function resume(R, opts) {
         quantile(
           R.map(r => r.creux),
           0.75,
+        ),
+      ) +
+      ', 9e décile ' +
+      f0(
+        quantile(
+          R.map(r => r.creux),
+          0.9,
         ),
       ) +
       ', maximum ' +

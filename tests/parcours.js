@@ -259,6 +259,13 @@ async function decisionsBarre(page) {
     ['epave', { s: autre }],
     ['raid', { s: G.emp[0].cap, n: 3, lair: autre }],
     ['ultimatum', { o: 1 }],
+    ['refugies', { o: 2 }],
+    ['tempete', { s: ext.loc }],
+    ['greve', { s: G.emp[0].cap }],
+    ['mercenaires', {}],
+    ['percee', { a: 'prop', b: 'arme' }],
+    ['comete', {}],
+    ['transfuge', { o: 2 }],
   ];
   let ok = 0;
   for (const [k, p] of cas) {

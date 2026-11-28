@@ -34,6 +34,13 @@ const parametres = S => {
     epave: { s: L[0] },
     raid: { s: S.G.emp[0].cap, n: 3, lair: L[1] },
     ultimatum: { o: 1 },
+    refugies: { o: 2 },
+    tempete: { s: ext.loc },
+    greve: { s: S.G.emp[0].cap },
+    mercenaires: {},
+    percee: { a: 'prop', b: 'arme' },
+    comete: {},
+    transfuge: { o: 2 },
   };
 };
 
@@ -361,6 +368,171 @@ test('ultimatum : un rival pose la question au lieu d’attaquer la Ligue, et re
   considerWar(o, [p]);
   assert.equal(S.G.dec.length, 0, 'pas de nouvel ultimatum pendant la trêve');
   assert.equal(p.status[1], 'paix');
+});
+
+/* ---------- situations d'ambiance ---------- */
+test('réfugiés : accueillir coûte 40 énergie et peuple la capitale, refuser fâche leur empire d’origine', () => {
+  const cas = (energie, i) => {
+    const S = fresh(),
+      p = S.G.emp[0],
+      cap = S.G.sys[p.cap],
+      pop = cap.pop;
+    p.res.energie = energie;
+    S.setRel(p, S.G.emp[2], 0);
+    poser(S, 'refugies', { o: 2 }, i);
+    return [p.res.energie, +(cap.pop - pop).toFixed(2), p.rel[2]];
+  };
+  assert.deepEqual(cas(80, 0), [40, 0.8, 3]);
+  assert.deepEqual(cas(80, 1), [80, 0, -4]);
+  assert.deepEqual(cas(10, 0), [10, 0, -4], 'pas assez d’énergie : refus');
+});
+
+test('tempête ionique : rappeler évacue le site 30 cycles, continuer expose les unités présentes', () => {
+  const pret = () => {
+    const S = fresh(),
+      p = S.G.emp[0],
+      s = S.G.sys[S.G.adj[p.cap][0]],
+      u = S.units(p, 'ext')[0];
+    Object.assign(u, { loc: s.id, path: [], m: { k: 'mine', to: s.id }, cr: 'metal' });
+    return { S, p, s, u };
+  };
+  const a = pret();
+  a.S.G.tick = 100;
+  poser(a.S, 'tempete', { s: a.s.id }, 0);
+  assert.equal(a.u.m.k, 'retour');
+  assert.deepEqual({ ...a.p.storm }, { id: a.s.id, until: 130 });
+  assert.equal(a.S.ev('siteScore')(a.p, a.p.prof.ext, a.s.id, null, 'metal', a.p.cap), null, 'site évité');
+  a.S.G.tick = 131;
+  assert.notEqual(a.S.ev('siteScore')(a.p, a.p.prof.ext, a.s.id, null, 'metal', a.p.cap), null);
+  let avaries = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const b = pret();
+    b.S.G.rng = seed * 7919;
+    poser(b.S, 'tempete', { s: b.s.id }, 1);
+    if (b.u.hp < b.u.max) {
+      avaries++;
+      assert.ok(b.u.hp >= 1 && Math.abs(b.u.max - b.u.hp - b.u.max * 0.4) < 1e-9);
+    }
+    assert.equal(b.u.m.k, 'mine', 'l’extraction continue');
+  }
+  assert.ok(avaries > 10 && avaries < 30, avaries + ' avaries sur 40');
+});
+
+test('grève : payer 50 crédits, ou 15 cycles de retard sur les constructions', () => {
+  const cas = (credits, i) => {
+    const S = fresh(),
+      p = S.G.emp[0];
+    p.build = [{ t: 'ext', loc: p.cap, w: 4 }];
+    p.res.credits = credits;
+    poser(S, 'greve', { s: p.cap }, i);
+    return [p.res.credits, p.build[0].w];
+  };
+  assert.deepEqual(cas(60, 0), [10, 4]);
+  assert.deepEqual(cas(60, 1), [60, 19]);
+  assert.deepEqual(cas(20, 0), [20, 19]);
+});
+
+test('mercenaires : deux gardes pour 120 crédits', () => {
+  const cas = (credits, i) => {
+    const S = fresh(),
+      p = S.G.emp[0],
+      gardes = S.units(p, 'gar').length;
+    p.res.credits = credits;
+    poser(S, 'mercenaires', {}, i);
+    return [p.res.credits, S.units(p, 'gar').length - gardes];
+  };
+  assert.deepEqual(cas(150, 0), [30, 2]);
+  assert.deepEqual(cas(150, 1), [150, 0]);
+  assert.deepEqual(cas(100, 0), [100, 0]);
+});
+
+test('percée scientifique : un demi-niveau dans le domaine choisi', () => {
+  for (const i of [0, 1]) {
+    const S = fresh(),
+      p = S.G.emp[0];
+    poser(S, 'percee', { a: 'prop', b: 'arme' }, i);
+    assert.equal(p.rp[i ? 'arme' : 'prop'], S.ev('tcost(0)') * 0.5);
+    assert.equal(p.rp[i ? 'prop' : 'arme'], 0);
+  }
+});
+
+test('comète : exploiter rapporte métal et cristaux, parfois des pillards ; observer fait avancer la recherche', () => {
+  let pillards = 0;
+  for (let seed = 1; seed <= 40; seed++) {
+    const S = fresh(),
+      p = S.G.emp[0],
+      avant = { ...p.res },
+      unites = S.G.units.length;
+    S.G.rng = seed * 104729;
+    poser(S, 'comete', {}, 0);
+    assert.equal(p.res.metal, avant.metal + 120);
+    assert.equal(p.res.cristaux, avant.cristaux + 60);
+    if (S.G.units.length > unites) {
+      pillards++;
+      assert.equal(S.G.units.length, unites + 2);
+    }
+  }
+  assert.ok(pillards > 4 && pillards < 22, pillards + ' attaques sur 40');
+  const S = fresh(),
+    p = S.G.emp[0];
+  p.cur = 'capt';
+  poser(S, 'comete', {}, 1);
+  assert.equal(p.rp.capt, 40);
+});
+
+test('transfuge : accueillir livre les cartes du rival, le livrer améliore la relation', () => {
+  const cas = i => {
+    const S = fresh(),
+      p = S.G.emp[0],
+      o = S.G.emp[2];
+    S.setRel(p, o, 0);
+    p.cur = 'extr';
+    poser(S, 'transfuge', { o: 2 }, i);
+    return [p.rel[2], !!p.intel[o.cap], p.rp.extr];
+  };
+  assert.deepEqual(cas(0), [-10, true, 30 * 0.3]);
+  assert.deepEqual(cas(1), [8, false, 0]);
+});
+
+test('ordonnanceur : après 120 cycles sans décision, la situation la moins récente se présente', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    vues = [];
+  const ambient = S.ev('ambientSituation');
+  S.G.tick = 119;
+  ambient(p);
+  assert.equal(S.G.dec.length, 0, 'pas avant 120 cycles de calme');
+  for (let n = 0; n < 10; n++) {
+    S.G.tick += 121;
+    ambient(p);
+    assert.equal(S.G.dec.length, 1, 'une situation au cycle ' + S.G.tick);
+    vues.push(S.G.dec[0].k);
+    ambient(p);
+    assert.equal(S.G.dec.length, 1, 'jamais deux à la fois');
+    S.decide(S.G.dec[0].id, 1);
+  }
+  /* en début de partie, trois situations seulement sont possibles : elles tournent sans se répéter */
+  assert.equal(
+    new Set(vues.slice(0, 3)).size,
+    3,
+    'aucune répétition avant un tour complet : ' + vues.join(', '),
+  );
+  assert.deepEqual(vues.slice(3, 6).sort(), vues.slice(0, 3).sort());
+  assert.ok(vues.every(k => S.ev('AMBIANCE')[k]));
+});
+
+test('ordonnanceur : une décision ordinaire remet le compteur de calme à zéro', () => {
+  const S = fresh(),
+    p = S.G.emp[0];
+  S.G.tick = 300;
+  S.addDec('epave', { s: 5 });
+  S.decide(S.G.dec[0].id, 1);
+  S.G.tick = 400;
+  S.ev('ambientSituation')(p);
+  assert.equal(S.G.dec.length, 0);
+  S.G.tick = 420;
+  S.ev('ambientSituation')(p);
+  assert.equal(S.G.dec.length, 1);
 });
 
 test('file de décisions : pas de doublon, paix et traité passent malgré la limite de trois', () => {

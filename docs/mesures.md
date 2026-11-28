@@ -312,3 +312,42 @@ Cibles non atteintes, et pourquoi :
 Variantes écartées : rivaux à 90 ou 95 % des revenus de la Ligue au niveau 0 (la Ligue gagnait alors 58 à 67 % des parties sans intervenir) ; pente plus douce, +5 % de revenus et 25 cycles de moins par niveau (le palier visé au niveau 3 n'arrivait qu'au niveau 6).
 
 Mesure d'ablation sur le profil actif (12 graines, donc indicative) : laisser le choix par défaut pour les épaves et les anomalies fait passer la Ligue de 2 à 5 victoires. Signaler une épave (+2 de relation avec tous) vaut mieux que la fouiller ; l'écart reste dans le bruit mais invite à revoir ces deux décisions au point 3.
+
+### Point 3 : creux sans décision
+
+Changement : un ordonnanceur pose une situation d'ambiance dès que 120 cycles se sont écoulés sans nouvelle décision et que rien n'attend sur la barre. Il choisit, parmi les situations possibles à cet instant, celle qui n'a pas été vue depuis le plus longtemps. Sept situations nouvelles : réfugiés, tempête ionique, grève au chantier, mercenaires, percée scientifique, comète, transfuge. Le marchand et le sabotage gardent leurs limites.
+
+| Mesure, niveau 0, 48 parties | Départ | Avant ce point | Après | Cible |
+|---|---|---|---|---|
+| Plus long creux, médiane | 367 | 323 | 120 | 120 au plus |
+| Plus long creux, 9e décile | | | 120 | 150 au plus |
+| Plus long creux, maximum | 916 | 769 | 120 | |
+| Parties où le creux dépasse 150 cycles | 46 sur 48 | | 0 sur 48 | |
+| Décisions pour 1 000 cycles | 9,1 | 9,6 | 13,9 | 14 au plus |
+| Type le plus fréquent | Marchand 26 % | | Marchand 18 % | 25 % au plus |
+| Types de décision différents | 10 | 12 | 19 | |
+
+À la vitesse bureau, 120 cycles font 20 minutes : la barre pose au moins une question toutes les 20 minutes, et une toutes les 12 minutes en moyenne.
+
+| Type de décision | Total sur 48 parties | Part |
+|---|---|---|
+| Marchand itinérant | 221 | 18 % |
+| Aide à un allié | 136 | 11 % |
+| Gisement riche | 83 | 7 % |
+| Sabotage de porte | 81 | 7 % |
+| Réfugiés | 74 | 6 % |
+| Transfuge | 70 | 6 % |
+| Percée scientifique | 70 | 6 % |
+| Mercenaires | 69 | 6 % |
+| Tempête ionique | 61 | 5 % |
+| Comète | 60 | 5 % |
+| Site de colonie | 56 | 5 % |
+| Paix | 47 | 4 % |
+| Anomalie | 44 | 4 % |
+| Traité | 44 | 4 % |
+| Convoi menacé | 39 | 3 % |
+| Raid pirate | 29 | 2 % |
+| Épave | 21 | 2 % |
+| Grève au chantier | 9 | 1 % |
+
+Effet sur le reste, niveau 0 : victoires domination 18, porte 16, ascension 14 ; Ligue 19 victoires sur 48, Vaar 17, Guilde 12 ; constructeurs inactifs 42 % ; partie médiane de 1 899 cycles ; aucun écart d'invariant. La grève est rare parce qu'elle demande un chantier en cours au moment où l'ordonnanceur se déclenche.

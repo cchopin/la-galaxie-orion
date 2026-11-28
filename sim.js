@@ -188,6 +188,15 @@ const DUREE_DECISION = 30, // cycles avant le choix par défaut
   EPAVE_REUSSITE = 0.75,
   EPAVE_GAIN = [60, 140],
   EPAVE_REPUTATION = 2;
+/* situations d'ambiance : posées quand aucune décision n'est apparue depuis CALME_MAX cycles */
+const CALME_MAX = 120,
+  REFUGIES = { energie: 40, population: 0.8, relation: 3, refus: 4 },
+  TEMPETE = { arret: 30, risque: 0.5, degats: 0.4 }, // cycles d'arrêt du site, risque et part des points de vie perdus
+  GREVE = { credits: 50, retard: 15 },
+  MERCENAIRES = { credits: 120, gardes: 2 },
+  PERCEE_PART = 0.5, // part d'un niveau de recherche gagnée
+  COMETE = { metal: 120, cristaux: 60, risque: 0.3, recherche: 40 },
+  TRANSFUGE = { recherche: 0.3, relation: 10, livrer: 8 };
 /* situations soumises au joueur : probabilité par cycle et délai de garde en cycles */
 const PROBA_MARCHAND = 0.006,
   PROBA_AIDE = 0.02,
@@ -1213,6 +1222,7 @@ function siteScore(e, P, id, s, res, from) {
   if (!I) return null;
   const sit = I.sites.find(x => SITES[x.t].r === res);
   if (!sit || sit.amt < 15) return null;
+  if (e.storm && e.storm.id === id && e.storm.until > G.tick) return null; // tempête ionique : site évacué
   const th = threatRecent(e, id);
   if (P.menace === 'fuir' && th >= 3) return null;
   const fs = e.focusSite && e.focusSite.id === id && e.focusSite.until > G.tick ? 2.5 : 0;
@@ -2787,6 +2797,7 @@ function addDec(k, p) {
   const d = { id: G.nid++, k, ...p, t: G.tick, ttl: DUREE_DECISION };
   Object.assign(d, DEC[k].mk(d));
   G.dec.push(d);
+  G.lastDec = G.tick;
   log('dec', 'Décision : ' + d.title, [0]);
 }
 function decide(id, i, auto) {
@@ -2801,6 +2812,290 @@ function decide(id, i, auto) {
   DEC[d.k].fx(d, i);
   clampStocks(); // un gain de décision ne laisse jamais un stock au-dessus de son plafond
   if (auto) log('dec', 'Décision par défaut : ' + d.so[i].toLowerCase() + '.', [0]);
+}
+
+/* ---------- situations d'ambiance ----------
+   Décisions sans urgence, posées par l'ordonnanceur quand la barre est restée muette trop longtemps.
+   Chacune a un coût, un gain et un choix par défaut selon le tempérament. */
+const pickOr = (temper, prudent, bold) => (temper === 'audacieuse' ? bold : prudent);
+const boostResearch = (e, points) => {
+  const field = e.cur || autoFocus(e);
+  if (field) e.rp[field] += points;
+  return field;
+};
+Object.assign(DEC, {
+  refugies: {
+    mk: d => {
+      const origin = d.o != null ? G.emp[d.o].sh : 'LOINTAINS';
+      return {
+        title: 'Des réfugiés demandent asile',
+        sh: 'REFUGIES',
+        q: 'REFUGIES',
+        so: ['ACCUEILLIR', 'REFUSER'],
+        ic: 'planete',
+        em: d.o,
+        def: 0,
+        ck: [
+          ['REFUGIES', origin],
+          ['ACCUEILLIR', '+POPULATION'],
+          ['ACCUEILLIR', '-' + REFUGIES.energie + ' ENERGIE'],
+          ['ACCUEILLIR', 'REL +' + REFUGIES.relation],
+          ['REFUSER', 'REL -' + REFUGIES.refus],
+        ],
+      };
+    },
+    fx: (d, i) => {
+      const p = G.emp[0],
+        origin = d.o != null ? G.emp[d.o] : null,
+        welcome = i === 0 && p.res.energie >= REFUGIES.energie;
+      if (welcome) {
+        gain(p, 'energie', 'evenements', -REFUGIES.energie);
+        G.sys[p.cap].pop += REFUGIES.population;
+        log('col', 'Des réfugiés s’installent à ' + G.sys[p.cap].n + ' : la population augmente.', [0]);
+      } else log('evt', 'Les réfugiés sont refoulés.', [0]);
+      if (origin && origin.alive)
+        setRel(p, origin, p.rel[origin.id] + (welcome ? REFUGIES.relation : -REFUGIES.refus));
+    },
+  },
+  tempete: {
+    mk: d => ({
+      title: 'Tempête ionique sur ' + G.sys[d.s].n,
+      sh: 'TEMPETE',
+      q: 'TEMPETE IONIQUE',
+      so: ['RAPPELER', 'CONTINUER'],
+      ic: 'energie',
+      def: pickOr(G.emp[0].dip.temper, 0, 1),
+      ck: [
+        ['ALERTE', 'TEMPETE'],
+        ['SUR', G.sys[d.s].n],
+        ['RAPPELER', 'ARRET ' + TEMPETE.arret + ' C'],
+        ['CONTINUER', 'AVARIES'],
+        ['RISQUE', '1 SUR 2'],
+      ],
+    }),
+    fx: (d, i) => {
+      const p = G.emp[0],
+        s = G.sys[d.s],
+        exposed = units(p).filter(u => u.loc === s.id || (u.m && u.m.to === s.id));
+      if (i === 0) {
+        p.storm = { id: s.id, until: G.tick + TEMPETE.arret };
+        for (const u of exposed) if (u.t === 'ext') goHome(u, p, 'menace');
+        log(
+          'evt',
+          'Tempête ionique : les extracteurs quittent ' + s.n + ' pour ' + TEMPETE.arret + ' cycles.',
+          [0],
+        );
+        return;
+      }
+      let hit = 0;
+      for (const u of exposed)
+        if (u.loc === s.id && rnd() < TEMPETE.risque) {
+          u.hp = Math.max(1, u.hp - u.max * TEMPETE.degats);
+          hit++;
+        }
+      log(
+        'evt',
+        hit
+          ? 'Tempête ionique à ' + s.n + ' : ' + hit + ' unité' + (hit > 1 ? 's' : '') + ' en avarie.'
+          : 'La tempête ionique de ' + s.n + ' passe sans dégâts.',
+        [0],
+      );
+    },
+  },
+  greve: {
+    mk: d => ({
+      title: 'Grève au chantier naval de ' + G.sys[d.s].n,
+      sh: 'GREVE',
+      q: 'GREVE CHANTIER',
+      so: ['PAYER', 'ATTENDRE'],
+      ic: 'flotte',
+      def: pickOr(G.emp[0].dip.temper, 0, 1),
+      ck: [
+        ['GREVE', 'CHANTIER NAVAL'],
+        ['A', G.sys[d.s].n],
+        ['PAYER', '-' + GREVE.credits + ' CR'],
+        ['ATTENDRE', 'RETARD ' + GREVE.retard + ' C'],
+      ],
+    }),
+    fx: (d, i) => {
+      const p = G.emp[0];
+      if (i === 0 && p.res.credits >= GREVE.credits) {
+        gain(p, 'credits', 'evenements', -GREVE.credits);
+        log(
+          'evt',
+          'Prime versée : le chantier naval reprend le travail (-' + GREVE.credits + ' crédits).',
+          [0],
+        );
+        return;
+      }
+      for (const order of p.build) order.w += GREVE.retard;
+      log(
+        'evt',
+        'Grève au chantier naval : les constructions prennent ' + GREVE.retard + ' cycles de retard.',
+        [0],
+      );
+    },
+  },
+  mercenaires: {
+    mk: () => ({
+      title: 'Des mercenaires proposent leurs services',
+      sh: 'MERCENAIRES',
+      q: 'MERCENAIRES',
+      so: ['ENGAGER', 'REFUSER'],
+      ic: 'epee',
+      def: pickOr(G.emp[0].dip.temper, 1, 0),
+      ck: [
+        ['OFFRE', 'MERCENAIRES'],
+        ['ENGAGER', '+' + MERCENAIRES.gardes + ' GARDES'],
+        ['ENGAGER', '-' + MERCENAIRES.credits + ' CR'],
+        ['VOS CREDITS', fmtR(G.emp[0].res.credits)],
+      ],
+    }),
+    fx: (d, i) => {
+      const p = G.emp[0];
+      if (i !== 0 || p.res.credits < MERCENAIRES.credits) {
+        log('evt', 'Les mercenaires repartent sans contrat.', [0]);
+        return;
+      }
+      gain(p, 'credits', 'evenements', -MERCENAIRES.credits);
+      for (let k = 0; k < MERCENAIRES.gardes; k++) spawn(p, 'gar', p.cap);
+      const stat = sx(p);
+      stat.un.gar = (stat.un.gar || 0) + MERCENAIRES.gardes;
+      log('war', MERCENAIRES.gardes + ' gardes mercenaires rejoignent la Ligue.', [0]);
+    },
+  },
+  percee: {
+    mk: d => ({
+      title: 'Percée scientifique : quel domaine pousser',
+      sh: 'PERCEE',
+      q: 'PERCEE : DOMAINE',
+      so: [norm8(TN[d.a]), norm8(TN[d.b])],
+      ic: 'science',
+      def: 0,
+      ck: [
+        ['DECISION', 'PERCEE'],
+        [norm8(TN[d.a]), 'NIVEAU ' + G.emp[0].tech[d.a]],
+        [norm8(TN[d.b]), 'NIVEAU ' + G.emp[0].tech[d.b]],
+        ['GAIN', 'DEMI-NIVEAU'],
+      ],
+    }),
+    fx: (d, i) => {
+      const p = G.emp[0],
+        field = i === 0 ? d.a : d.b;
+      p.rp[field] += tcost(p.tech[field]) * PERCEE_PART;
+      log('sci', 'Percée scientifique : la recherche en ' + TN[field] + ' avance d’un demi-niveau.', [0]);
+    },
+  },
+  comete: {
+    mk: () => ({
+      title: 'Une comète riche traverse le territoire',
+      sh: 'COMETE',
+      q: 'COMETE RICHE',
+      so: ['EXPLOITER', 'OBSERVER'],
+      ic: 'metal',
+      def: pickOr(G.emp[0].dip.temper, 1, 0),
+      ck: [
+        ['PASSAGE', 'COMETE'],
+        ['EXPLOITER', '+' + COMETE.metal + ' METAL'],
+        ['EXPLOITER', '+' + COMETE.cristaux + ' CRISTAUX'],
+        ['RISQUE', 'PILLARDS'],
+        ['OBSERVER', 'RECHERCHE'],
+      ],
+    }),
+    fx: (d, i) => {
+      const p = G.emp[0];
+      if (i !== 0) {
+        boostResearch(p, COMETE.recherche);
+        log('sci', 'La comète est étudiée à distance : la recherche progresse.', [0]);
+        return;
+      }
+      gain(p, 'metal', 'evenements', COMETE.metal);
+      gain(p, 'cristaux', 'evenements', COMETE.cristaux);
+      log('evt', 'Comète exploitée : +' + COMETE.metal + ' métal, +' + COMETE.cristaux + ' cristaux.', [0]);
+      if (rnd() >= COMETE.risque) return;
+      const where = G.adj[p.cap][0];
+      for (let k = 0; k < 2; k++) spawn(G.emp[4], 'pir', where).home = where;
+      log('evt', 'Le chantier de la comète attire des pillards près de ' + G.sys[p.cap].n + '.', [0]);
+    },
+  },
+  transfuge: {
+    mk: d => {
+      const o = G.emp[d.o];
+      return {
+        title: 'Un transfuge de ' + o.n + ' demande protection',
+        sh: 'TRANSFUGE',
+        q: 'TRANSFUGE ' + o.sh,
+        so: ['ACCUEILLIR', 'LIVRER'],
+        em: o.id,
+        def: pickOr(G.emp[0].dip.temper, 1, 0),
+        ck: [
+          ['TRANSFUGE', 'DE ' + o.sh],
+          ['ACCUEILLIR', 'CARTES ' + o.sh],
+          ['ACCUEILLIR', 'RECHERCHE'],
+          ['ACCUEILLIR', 'REL -' + TRANSFUGE.relation],
+          ['LIVRER', 'REL +' + TRANSFUGE.livrer],
+        ],
+      };
+    },
+    fx: (d, i) => {
+      const p = G.emp[0],
+        o = G.emp[d.o];
+      if (!o.alive) return;
+      if (i !== 0) {
+        setRel(p, o, p.rel[o.id] + TRANSFUGE.livrer);
+        log('dip', 'Le transfuge est remis à ' + o.n + ' (relation +' + TRANSFUGE.livrer + ').', [0, o.id]);
+        return;
+      }
+      for (const s of own(o)) observe(p, s.id, true);
+      const field = p.cur || autoFocus(p);
+      if (field) p.rp[field] += tcost(p.tech[field]) * TRANSFUGE.recherche;
+      setRel(p, o, p.rel[o.id] - TRANSFUGE.relation);
+      log(
+        'int',
+        'Le transfuge livre les cartes de ' + o.n + ' et ses travaux (relation -' + TRANSFUGE.relation + ').',
+        [0, o.id],
+      );
+    },
+  },
+});
+/* conditions de chaque situation d'ambiance : renvoie les paramètres de la décision, ou null si elle n'a pas lieu d'être */
+const knownRival = p => {
+  const rivals = majors().filter(o => o.id !== 0 && p.contact[o.id]);
+  return rivals.length ? pick(rivals) : null;
+};
+const AMBIANCE = {
+  refugies: p => {
+    const o = knownRival(p);
+    return o ? { o: o.id } : {};
+  },
+  tempete: p => {
+    const miner = units(p, 'ext').find(u => u.m && u.m.k === 'mine' && !u.path.length);
+    return miner ? { s: miner.loc } : null;
+  },
+  greve: p => (p.build.length ? { s: p.build[0].loc } : null),
+  mercenaires: p => (p.res.credits >= MERCENAIRES.credits ? {} : null),
+  percee: p => {
+    const open = TECH.filter(t => p.tech[t.k] < TMAX).sort((x, y) => p.tech[x.k] - p.tech[y.k]);
+    return open.length >= 2 ? { a: open[0].k, b: open[1].k } : null;
+  },
+  comete: () => ({}),
+  transfuge: p => {
+    const o = knownRival(p);
+    return o ? { o: o.id } : null;
+  },
+};
+/* ordonnanceur : après CALME_MAX cycles sans nouvelle décision, pose la situation possible la moins récemment vue */
+function ambientSituation(p) {
+  if (G.dec.length || G.tick - (G.lastDec || 0) < CALME_MAX) return;
+  p.amb = p.amb || {};
+  const ready = Object.keys(AMBIANCE)
+    .map(key => [key, AMBIANCE[key](p)])
+    .filter(entry => entry[1]);
+  if (!ready.length) return;
+  const oldest = Math.min(...ready.map(([key]) => p.amb[key] || 0)),
+    [key, params] = pick(ready.filter(([k]) => (p.amb[k] || 0) === oldest));
+  p.amb[key] = G.tick;
+  addDec(key, params);
 }
 
 /* débouchés : améliorations et porte stellaire */
@@ -3001,6 +3296,7 @@ function situations() {
   if (!p.alive) return;
   for (const [key, trigger, delay] of SITUATIONS)
     if ((p.cd[key] || 0) <= G.tick && trigger(p)) p.cd[key] = G.tick + delay;
+  ambientSituation(p);
 }
 
 /* statistiques pour le tableau de bord */
