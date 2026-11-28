@@ -41,6 +41,7 @@ const parametres = S => {
     percee: { a: 'prop', b: 'arme' },
     comete: {},
     transfuge: { o: 2 },
+    armada: { o: 0, n: 8, s: L[0] },
   };
 };
 
@@ -368,6 +369,32 @@ test('ultimatum : un rival pose la question au lieu d’attaquer la Ligue, et re
   considerWar(o, [p]);
   assert.equal(S.G.dec.length, 0, 'pas de nouvel ultimatum pendant la trêve');
   assert.equal(p.status[1], 'paix');
+});
+
+test('armada : fortifier, mobiliser ou attendre', () => {
+  const cas = (res, i) => {
+    const S = fresh(),
+      p = S.G.emp[0],
+      cap = S.G.sys[p.cap],
+      def = cap.def,
+      gardes = S.units(p, 'gar').length;
+    Object.assign(p.res, res);
+    poser(S, 'armada', { o: 0, n: 8, s: 5 }, i);
+    return [p.res.metal, p.res.credits, cap.def - def, S.units(p, 'gar').length - gardes];
+  };
+  assert.deepEqual(cas({ metal: 200, credits: 200 }, 0), [50, 200, 4, 0]);
+  assert.deepEqual(cas({ metal: 200, credits: 200 }, 1), [200, 50, 0, 3]);
+  assert.deepEqual(cas({ metal: 200, credits: 200 }, 2), [200, 200, 0, 0]);
+  assert.deepEqual(cas({ metal: 100, credits: 200 }, 0), [100, 200, 0, 0], 'pas assez de métal');
+});
+
+test('armada : le choix par défaut dépend de la cible', () => {
+  const S = fresh(),
+    def = o => S.DEC.armada.mk({ o, n: 8, s: 5 }).def;
+  assert.equal(def(0), 0, 'visée, la Ligue fortifie');
+  assert.equal(def(2), 2, 'spectatrice, elle attend');
+  S.G.emp[0].dip.temper = 'audacieuse';
+  assert.equal(def(0), 1);
 });
 
 /* ---------- situations d'ambiance ---------- */

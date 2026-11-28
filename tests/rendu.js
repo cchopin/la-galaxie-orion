@@ -33,6 +33,7 @@ const PARAMS_DEC = `(() => {
     paix: { o: 1 }, anomalie: { s: L[0] }, epave: { s: L[0] },
     raid: { s: p.cap, n: 3, lair: L[1] }, ultimatum: { o: 1 }, refugies: { o: 2 }, tempete: { s: u.loc },
     greve: { s: p.cap }, mercenaires: {}, percee: { a: 'prop', b: 'arme' }, comete: {}, transfuge: { o: 2 },
+    armada: { o: 0, n: 8, s: L[0] },
   };
 })()`;
 

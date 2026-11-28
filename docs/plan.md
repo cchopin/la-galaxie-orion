@@ -39,6 +39,8 @@ Ils ne sont pas des refactorings. Chacun fera l'objet d'un commit séparé, sans
 
 ## Étape 3 : améliorations de jeu
 
+État au 28 novembre 2026 : terminée. Les cinq points et les quatre idées sont livrés, chacun dans son commit de règle, avec ses mesures et ses variantes écartées dans `docs/mesures.md` (section « Bilan de l'étape 3 »). Écarts assumés : la Ligue est anéantie dans 2 % des parties au niveau 3 au lieu de 5 à 10 %, et le Chœur Lumen ne gagne presque jamais. Le texte ci-dessous est le plan d'origine.
+
 Chaque point est un commit de règle distinct, qui régénère `golden.json`, explique le changement et reporte la nouvelle mesure dans `docs/mesures.md`. La batterie sera étendue pour tourner aux niveaux de campagne 0, 3 et 6.
 
 | Point | Mesure actuelle | Cible | Leviers proposés |

@@ -686,7 +686,7 @@ function seeLogs() {
         l.m,
       ) &&
         l.e.includes(0)) ||
-      /Victoire|domine la galaxie/.test(l.m);
+      /Victoire|domine la galaxie|armada du Vide/.test(l.m);
     const imp = big_ || l.k === 'war' || (l.k === 'int' && /découverte/.test(l.m)) || /Percée/.test(l.m);
     if (!imp) continue;
     notifQ.push({ l, big: big_ });
@@ -696,6 +696,7 @@ function seeLogs() {
 let gap = 0;
 /* titre du carton d'une alerte importante : premier motif reconnu dans le message */
 const ALERT_TITLES = [
+  [/armada du Vide/, 'ARMADA'],
   [/domine/, 'DOMINATION'],
   [/Objectif/, 'OBJECTIF'],
   [/Alerte :/, 'ALERTE'],

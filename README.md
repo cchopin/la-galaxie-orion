@@ -18,13 +18,18 @@ Jeu 4X spatial automatique pour la BUSY Bar, avec un tableau de bord web de conf
 ```
 npm install          # eslint, prettier, playwright
 npm run build        # assemble index.html
-npm test             # tests unitaires, environ 25 s
+npm test             # 137 tests, environ 35 s
 npm run lint         # 0 avertissement attendu
 npm run format
 npm run batterie     # 48 parties simulées, environ 15 s
 npm run parcours     # parcours de l'interface dans un navigateur, environ 45 s
 npm run rendu        # compare le rendu à sa référence
+node tests/golden.js --ecrire   # régénère golden.json après un changement de règle
+node tests/rendu.js --ecrire    # régénère la référence de rendu après un changement d'affichage
+node tests/batterie.js --niveau 3 --graines 24   # autre niveau de campagne, davantage de graines
 ```
+
+`ORION_REGLAGES='{"PART_DOMINATION":0.6}' npm run batterie` essaie d'autres valeurs d'équilibrage sans modifier `sim.js`.
 
 Avant chaque commit : `npm run format`, `npm run lint`, `npm test` et `npm run build` doivent passer. Le parcours utilise Google Chrome s'il est installé, sinon le Chromium de Playwright (`npx playwright install chromium`).
 

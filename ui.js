@@ -840,12 +840,34 @@ function alertStaleIntel(p, A) {
         }),
   ]);
 }
+/* crise de fin de partie en cours : qui est visé et ce qu'il reste de l'armada */
+function alertCrisis(p, A) {
+  if (!G.crise || G.crise.etat !== 'en cours') return;
+  const target = G.emp[G.crise.e],
+    left = armada().length;
+  A.push([
+    'ko',
+    'Armada du Vide',
+    left +
+      ' croiseurs sur ' +
+      G.crise.n +
+      ' marchent sur ' +
+      (target.id === 0 ? 'la Ligue' : target.n) +
+      ', colonie après colonie, capitale comprise.',
+    target.id === 0 && p.prof.bld.focus !== 'tourelle'
+      ? fix('Passer les tourelles en priorité', () => {
+          p.prof.bld.focus = 'tourelle';
+        })
+      : null,
+  ]);
+}
 function alerts() {
   const p = P(),
     A = [];
   FIX = [];
   const old = G.stat[G.stat.length - 26],
     cur = G.stat[G.stat.length - 1];
+  alertCrisis(p, A);
   alertCollapse(p, A, old, cur);
   alertRivals(p, A);
   if (old && cur && cur.cols < old.cols)
@@ -2134,6 +2156,7 @@ const STAT_DEC = {
   percee: 'Percée scientifique',
   comete: 'Comète',
   transfuge: 'Transfuge',
+  armada: 'Armada du Vide',
   alliance: 'Alliance',
 };
 const totalDeliv = e => RES.reduce((a, k) => a + e.stats.deliv[k], 0);
@@ -2287,6 +2310,7 @@ function statCombat(p, X) {
     [X.sacked, 'Colonies mises à sac', X.sacked ? 'neg' : ''],
     [units(p).filter(u => u.vet).length + ' / ' + X.vets, 'Vétérans en service / formés'],
     [X.vetsLost, 'Vétérans perdus', X.vetsLost ? 'neg' : ''],
+    [G.crise ? 'Armada ' + G.crise.etat : 'Pas encore', 'Crise de fin de partie'],
   ]);
   const kl = Object.keys(STAT_KILL)
     .filter(t => X.kill[t])
@@ -2612,6 +2636,10 @@ const AIDE = [
       [
         'Décision',
         "Question posée sur la barre, avec ses cartes de contexte. Sans réponse après 30 cycles, le choix par défaut s'applique, selon le tempérament réglé dans Doctrine. Trois décisions au plus attendent en même temps.",
+      ],
+      [
+        'Crise de fin de partie',
+        "À partir du cycle 900, dès qu'un empire a parcouru 70 % du chemin vers une victoire (au plus tard au cycle 1 500), une armada du Vide surgit et marche sur ses colonies, la plus proche d'abord, la capitale en dernier. Ses croiseurs sont bien plus résistants que des pillards et peuvent mettre à sac une capitale : un empire sans colonie est anéanti. Tous les empires sont prévenus. La Ligue reçoit une décision : fortifier (150 métal, +4 de défense par colonie), mobiliser (150 crédits, trois gardes) ou attendre. L'armada disparaît quand elle est détruite, ou se disperse après 450 cycles. Elle grossit avec le niveau de campagne.",
       ],
       [
         "Situations d'ambiance",

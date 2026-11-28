@@ -578,6 +578,116 @@ test('niveau de campagne : rivaux mieux armés au départ, plus productifs et pl
   proche(b.ev('warRatio')(b.G.emp[1], 'opportuniste'), 1.05, 'ratio plancher');
 });
 
+/* ---------- crise de fin de partie ---------- */
+test('crise : pas avant le cycle 900, déclenchée par un empire à 70 % d’une victoire, ou au cycle 1 500', () => {
+  const crisis = S => S.ev('crisis')(S.G.emp[4]);
+  const a = fresh();
+  a.G.emp[2].gate.ph = 4;
+  a.G.tick = 899;
+  crisis(a);
+  assert.equal(a.G.crise, undefined);
+  a.G.tick = 900;
+  crisis(a);
+  assert.equal(a.G.crise.e, 2, 'le meneur est visé');
+  assert.equal(a.G.crise.n, 8);
+  const b = fresh();
+  b.G.tick = 1499;
+  crisis(b);
+  assert.equal(b.G.crise, undefined, 'personne n’approche d’une victoire');
+  b.G.tick = 1500;
+  crisis(b);
+  assert.ok(b.G.crise);
+});
+
+test('crise : huit croiseurs résistants, une décision pour la Ligue, une seule crise par partie', () => {
+  const S = fresh(),
+    P = S.G.emp[4];
+  S.G.emp[0].gate.ph = 4;
+  S.G.tick = 1000;
+  S.ev('crisis')(P);
+  const flotte = S.ev('armada()');
+  assert.equal(flotte.length, 8);
+  proche(flotte[0].max, (9 + 10) * 5, 'points de vie d’un croiseur');
+  const origine = S.G.sys[flotte[0].loc];
+  assert.ok(origine.owner === null && S.ev('hops')(origine.id, S.G.emp[0].cap) >= 3);
+  assert.equal(S.G.dec.map(d => d.k).join(), 'armada');
+  assert.equal(S.G.dec[0].o, 0);
+  assert.ok(S.G.log.some(l => /Une armada du Vide surgit/.test(l.m)));
+  S.ev('crisis')(P);
+  assert.equal(S.ev('armada()').length, 8);
+  assert.ok(
+    flotte.every(u => u.raid === S.G.emp[0].cap),
+    'sans autre colonie, la capitale est visée',
+  );
+});
+
+test('crise : l’armada vise les colonies extérieures avant la capitale, et un rival défend', () => {
+  const S = fresh(),
+    o = S.G.emp[2],
+    colonie = S.G.sys[S.G.adj[o.cap][0]];
+  Object.assign(colonie, { owner: 2, pop: 1, def: 1 });
+  o.gate.ph = 4;
+  S.G.tick = 1000;
+  S.ev('crisis')(S.G.emp[4]);
+  S.ev('crisis')(S.G.emp[4]);
+  assert.ok(S.ev('armada()').every(u => u.raid === colonie.id));
+  assert.equal(S.units(o, 'gar')[0].m.k, 'defense');
+});
+
+test('crise : une capitale mise à sac passe à la colonie la plus peuplée, un empire sans colonie est anéanti', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    cap = S.G.sys[p.cap],
+    autre = S.G.sys.find(s => s.owner === null && !s.repaire);
+  Object.assign(autre, { owner: 0, pop: 2, def: 0 });
+  for (const u of S.units(p)) u.dead = 1;
+  Object.assign(cap, { def: 0, integ: 1 });
+  const croiseur = Object.assign(S.spawn(S.G.emp[4], 'pir', cap.id), { armada: 1, raid: cap.id });
+  S.ev('combat()');
+  assert.equal(cap.owner, null, 'une armada met à sac même une capitale');
+  assert.equal(p.cap, autre.id);
+  assert.equal(autre.bld.chantier, 1);
+  assert.ok(p.alive);
+  Object.assign(autre, { def: 0, integ: 1 });
+  Object.assign(croiseur, { loc: autre.id, raid: autre.id });
+  S.ev('combat()');
+  assert.equal(p.alive, false);
+  S.ev('checkEnd()');
+  assert.equal(S.G.winner.k, 'Anéantissement');
+});
+
+test('crise : elle s’achève quand l’armada est détruite, ou se disperse après 450 cycles', () => {
+  const lancer = () => {
+    const S = fresh();
+    S.G.emp[1].gate.ph = 4;
+    S.G.tick = 1000;
+    S.ev('crisis')(S.G.emp[4]);
+    return S;
+  };
+  const a = lancer();
+  for (const u of a.ev('armada()')) u.dead = 1;
+  a.ev('crisis')(a.G.emp[4]);
+  assert.equal(a.G.crise.etat, 'détruite');
+  assert.ok(a.G.log.some(l => /L'armada du Vide est détruite/.test(l.m)));
+  const b = lancer();
+  b.G.tick = 1451;
+  b.ev('crisis')(b.G.emp[4]);
+  assert.equal(b.G.crise.etat, 'dispersée');
+  assert.equal(b.ev('armada()').length, 0, 'les croiseurs redeviennent de simples pillards');
+  assert.equal(b.units(b.G.emp[4]).length, 8);
+});
+
+test('crise : l’armada grossit avec le niveau de campagne, jusqu’au niveau 4', () => {
+  const taille = lvl => {
+    const S = fresh(9, lvl, lvl);
+    S.G.emp[1].gate.ph = 4;
+    S.G.tick = 1000;
+    S.ev('crisis')(S.G.emp[4]);
+    return S.G.crise.n;
+  };
+  assert.deepEqual([0, 2, 4, 8].map(taille), [8, 11, 14, 14]);
+});
+
 /* ---------- combat et capture ---------- */
 test('siège : une colonie défendue par une unité armée ne perd ni défense ni intégrité', () => {
   const S = fresh(),

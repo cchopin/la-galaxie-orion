@@ -369,3 +369,58 @@ Vétérans : une unité d'assaut ou un garde qui survit à trois engagements gag
 | Invariants | aucun écart | aucun écart |
 
 Les trois voies de victoire restent dans leurs cibles (porte 46 %, ascension 33 %, domination 21 %). Le recul de la domination profite surtout aux défenseurs : les gardes vétérans tiennent mieux les colonies. L'écart est de l'ordre du bruit observé d'une batterie à l'autre sur 48 parties.
+
+### Crise de fin de partie
+
+À partir du cycle 900, dès qu'un empire a parcouru 70 % du chemin vers une victoire (au plus tard au cycle 1 500), une armada du Vide surgit à trois sauts au moins de sa capitale et marche sur ses colonies, la plus proche d'abord, la capitale en dernier. Ses croiseurs ont cinq fois la résistance d'un pillard et 2,2 fois ses dégâts, et peuvent mettre à sac une capitale. Huit croiseurs au niveau 0, 1,5 de plus par niveau jusqu'au niveau 4. La Ligue reçoit une décision (fortifier, mobiliser, attendre) ; un rival visé défend chaque colonie menacée. L'armada disparaît une fois détruite, ou se disperse après 450 cycles.
+
+Mesures sur 96 parties par niveau, à comparer au tableau du point 2 :
+
+| Mesure | Niveau 0 | Niveau 3 | Niveau 6 | Cible |
+|---|---|---|---|---|
+| Ligue anéantie | 0 % | 2 % | 5 % | 2 % au plus au niveau 0, 5 à 10 % au niveau 3 |
+| Au moins une colonie perdue | 16 % | 33 % | 40 % | une partie sur trois au niveau 3 |
+| Unités perdues par partie (médiane) | 14 | 33 | 50 | |
+| Victoires de la Ligue : défaut, agressif, passif, actif | 58, 75, 63, 63 % | 54, 50, 46, 71 % | 42, 71, 46, 38 % | |
+| Crise déclenchée | 95 parties sur 96 | 92 | 87 | |
+| Cible de l'armada | Ligue 47, Guilde 23, Vaar 19, Lumen 6 | Vaar 37, Ligue 34, Guilde 16, Lumen 5 | Vaar 34, Ligue 30, Guilde 18, Lumen 5 | |
+| Issue | détruite 95 | détruite 80, dispersée 10, en cours 2 | détruite 39, dispersée 43, en cours 5 | |
+| Types de victoire | Ascension 44 %, porte 41 %, domination 16 % | Porte 41 %, ascension 30 %, domination 27 %, anéantissement 2 % | Domination 45 %, porte 25 %, ascension 25 %, anéantissement 5 % | |
+
+La cible « une colonie perdue dans une partie sur trois au niveau 3 » est atteinte, et la Ligue peut désormais être anéantie. Le taux reste sous la fourchette visée au niveau 3 (2 % au lieu de 5 à 10 %) : c'est un choix, le réglage au-dessus étant punitif.
+
+Variantes écartées :
+
+| Variante | Ligue anéantie aux niveaux 0, 3, 6 | Raison du rejet |
+|---|---|---|
+| 5 croiseurs plus un par niveau, résistance x2,5 | 0, 0, 0 % | Armada détruite dans toutes les parties, sans effet |
+| 8 croiseurs plus un par niveau, résistance x4 | 0, 1, 2 % | Trop peu de pertes au niveau 3 (23 % de parties avec une colonie perdue) |
+| 12 croiseurs plus un par niveau, résistance x6 | 9, 26, 31 % | Punitif dès le niveau 0 |
+| 8 croiseurs plus 1,5 par niveau sans plafond, résistance x4,5 | 0, 2, 16 % | Au niveau 6, 17 croiseurs rasent le meneur dans une partie sur trois |
+
+À surveiller : au niveau 6, la domination passe à 45 % des victoires, parce que l'armada affaiblit le meneur et qu'un autre empire s'étend sur ses ruines. Les rivaux sont plus souvent anéantis que la Ligue (Guilde et Lumen, par les guerres de Vaar comme par l'armada).
+
+## Bilan de l'étape 3
+
+Batterie de référence, 12 graines x 4 profils, niveau 0, après tous les changements.
+
+| Constat de départ | Mesure de départ | Mesure finale | Cible |
+|---|---|---|---|
+| Victoires uniformes | Porte 92 %, domination 6 %, ascension 2 % | Porte 40 %, ascension 33 %, domination 27 % | Porte 55 % au plus, domination 20 % au moins, ascension 15 % au moins |
+| Aucun risque | Jamais anéantie, une colonie perdue dans 1 partie sur 10, niveau de campagne sans effet | Anéantie dans 0, 2 et 5 % des parties aux niveaux 0, 3 et 6 ; une colonie perdue dans 16, 33 et 40 % | Pression réelle, sans jeu punitif |
+| Creux sans décision | Médiane 367 cycles, maximum 916 | 120 cycles dans toutes les parties | 150 au plus |
+| Décisions | 10 types, 9,1 pour 1 000 cycles, marchand à 26 % | 20 types, 14,2 pour 1 000 cycles, aucun au-dessus de 18 % | Variété sans répétition |
+| Constructeurs inactifs | 92 % | 44 % | 50 % au plus |
+| Durée d'une partie | 55 min à x1 | 5 h 21 en vitesse bureau (1 928 cycles), 64 min à x1 | Une demi-journée |
+| Sauvegarde | 183 Kio, 202 au plus | 187 Kio, 206 au plus | À réduire pour le portage |
+| Temps par cycle | 1,1 ms | 1,3 ms | |
+| Invariants | aucun écart | aucun écart | |
+
+Vainqueurs au niveau 0 : Ligue 22 parties sur 48, Vaar 16, Guilde 9, Lumen 1. La Ligue gagne 5 parties sur 12 sans intervenir, 7 avec une doctrine agressive.
+
+Ce qui reste en deçà des cibles ou mérite une suite :
+
+- Anéantissement de la Ligue au niveau 3 : 2 % au lieu de 5 à 10 %.
+- Le Chœur Lumen ne gagne presque jamais (1 partie sur 48) : sa personnalité défensive n'a pas de voie de victoire propre.
+- Le profil qui répond aux décisions ne fait pas nettement mieux que le profil par défaut au niveau 0 ; l'écart apparaît au niveau 3 (71 % contre 54 %). Les choix par défaut sont souvent déjà les bons.
+- La taille de la sauvegarde n'a pas baissé. C'est le premier chantier du portage, voir `docs/plan.md`.

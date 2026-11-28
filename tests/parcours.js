@@ -266,6 +266,7 @@ async function decisionsBarre(page) {
     ['percee', { a: 'prop', b: 'arme' }],
     ['comete', {}],
     ['transfuge', { o: 2 }],
+    ['armada', { o: 0, n: 8, s: autre }],
   ];
   let ok = 0;
   for (const [k, p] of cas) {

@@ -30,6 +30,7 @@ const NOMS_DEC = {
   percee: 'Percée scientifique',
   comete: 'Comète',
   transfuge: 'Transfuge',
+  armada: 'Armada du Vide',
 };
 const NOMS_TYPES = {
   exp: 'Explorateurs',
@@ -92,6 +93,10 @@ function choixActif(S, d) {
     case 'percee':
     case 'comete':
       return 0;
+    case 'armada':
+      /* visée, la Ligue fortifie si elle a le métal, sinon mobilise ; spectatrice, elle attend */
+      if (d.o !== 0) return 2;
+      return p.res.metal >= 150 ? 0 : p.res.credits >= 150 ? 1 : 2;
     case 'ultimatum':
       /* payer face à plus fort que soi, refuser sinon */
       return S.combatPow(p) < S.combatPow(o) * 0.9 && p.res.credits >= S.ev('ultimatumTribute()') ? 0 : 1;
@@ -248,6 +253,11 @@ function jouer(seed, profil, maxCycles, niveau = 0) {
     colonies: S.own(p).length,
     voies: avancement(S),
     coloniesPerdues: S.sx(p).captL,
+    crise: G().crise ? { cible: G().emp[G().crise.e].sh, debut: G().crise.t0, etat: G().crise.etat } : null,
+    aneantis: G()
+      .emp.slice(0, 4)
+      .filter(e => !e.alive)
+      .map(e => e.sh),
     unitesPerdues: p.stats.lostU,
     guerres: S.ev('G.log.filter(l => /déclare la guerre/.test(l.m)).length'),
     captures: G()
@@ -369,6 +379,29 @@ function resume(R, opts) {
         ) +
         '.',
     );
+  const crises = R.filter(r => r.crise);
+  out.push(
+    '- Crise de fin de partie : ' +
+      crises.length +
+      ' parties sur ' +
+      R.length +
+      (crises.length
+        ? ', début au cycle ' +
+          f0(med(crises.map(r => r.crise.debut))) +
+          ' en médiane. Cibles : ' +
+          liste(compter(crises, r => r.crise.cible)) +
+          '. Issue : ' +
+          liste(compter(crises, r => r.crise.etat)) +
+          '. Empires anéantis : ' +
+          (liste(
+            compter(
+              R.flatMap(r => r.aneantis),
+              x => x,
+            ),
+          ) || 'aucun') +
+          '.'
+        : '.'),
+  );
   out.push('');
   out.push(
     'Avancement de l’empire le plus avancé sur chaque voie en fin de partie (médiane, puis quartiles) :',

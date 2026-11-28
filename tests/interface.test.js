@@ -123,6 +123,7 @@ test('barre : chaque type de décision affiche ses fiches puis sa question, et s
     percee: { a: 'prop', b: 'arme' },
     comete: {},
     transfuge: { o: 2 },
+    armada: { o: 0, n: 8, s: 5 },
   };
   assert.deepEqual(Object.keys(cas).sort(), Object.keys(S.DEC).sort());
   for (const k in cas) {

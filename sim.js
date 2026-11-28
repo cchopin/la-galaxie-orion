@@ -151,6 +151,18 @@ const NIVEAU_PRESSION_MAX = 8,
   ULTIMATUM_TRIBUT = 60, // crédits exigés par un rival avant de déclarer la guerre, plus 20 par niveau
   ULTIMATUM_TREVE = 200, // cycles de paix achetés par le tribut
   ULTIMATUM_RELATION = 5;
+/* crise de fin de partie : une armada du Vide marche sur le meneur */
+const CRISE_DEBUT = 900, // pas de crise avant ce cycle
+  CRISE_AVANCE = 0.7, // avancement d'un empire vers une victoire qui déclenche la crise
+  CRISE_AU_PLUS_TARD = 1500, // cycle où elle se déclenche quoi qu'il arrive
+  CRISE_DUREE = 450, // cycles après lesquels l'armada se disperse
+  ARMADA_TAILLE = 8, // croiseurs au niveau 0
+  ARMADA_PAR_NIVEAU = 1.5, // croiseurs en plus par niveau de campagne
+  ARMADA_NIVEAU_MAX = 4, // au-delà, l'armada ne grossit plus
+  ARMADA_PV = 5, // résistance d'un croiseur par rapport à un pillard
+  ARMADA_DEGATS = 2.2,
+  ARMADA_FORTIFIER = { metal: 150, defense: 4 }, // option de la Ligue : défense gagnée par chaque colonie
+  ARMADA_MOBILISER = { credits: 150, gardes: 3 };
 /* diplomatie */
 const BONUS_DIPLOMATE = 15,
   DERIVE_FRONTIERE = 0.06, // relation perdue par cycle quand les territoires se touchent
@@ -736,6 +748,12 @@ const JALONS = [
   [/^Ligue d'Orion s'empare/, () => true, () => 'CONQUETE'],
   [/s'empare de .*\(Ligue d'Orion\)/, () => true, () => 'COLONIE PERDUE'],
   [/mise à sac/, involvesPlayer, () => 'MISE A SAC'],
+  [/^Une armada du Vide surgit/, () => true, () => 'ARMADA'],
+  [
+    /^L'armada du Vide (est détruite|se disperse)/,
+    () => true,
+    m => (/détruite/.test(m) ? 'ARMADA DETRUITE' : 'ARMADA PARTIE'),
+  ],
   [/devient vétéran/, () => sx(G.emp[0]).vets === 1, () => 'PREMIER VETERAN'],
   [/ vétéran .* détruit/, () => true, () => 'VETERAN PERDU'],
   [/est anéanti/, () => true, m => 'CHUTE ' + shOf(m)],
@@ -1843,6 +1861,90 @@ function sack(s) {
   log('war', s.n + ' est mise à sac par les pirates (' + owner.n + ').', [owner.id]);
   Object.assign(s, { owner: null, pop: 0, def: 0, integ: 100, bld: {} });
   for (const u of G.units) if (u.raid === s.id) u.raid = null;
+  if (owner.cap === s.id) loseCapital(owner);
+}
+/* capitale perdue : la colonie la plus peuplée la remplace ; sans colonie, l'empire est anéanti */
+function loseCapital(e) {
+  const heir = own(e).sort((a, b) => b.pop - a.pop)[0];
+  if (heir) {
+    e.cap = heir.id;
+    heir.bld.chantier = 1;
+    return;
+  }
+  e.alive = false;
+  for (const u of units(e)) u.dead = 1;
+  log('war', e.n + ' est anéanti.', [e.id]);
+}
+/* ---------- crise de fin de partie ---------- */
+/* avancement d'un empire vers la victoire la plus proche, de 0 à 1 */
+function victoryProgress(e) {
+  const tech = TECH.reduce((sum, t) => sum + e.tech[t.k], 0) / (TECH.length * TMAX),
+    gate = e.gate.ph / GATE.length;
+  return Math.max(own(e).length / dominationNeed(), tech, gate);
+}
+const leader = () => majors().sort((a, b) => victoryProgress(b) - victoryProgress(a))[0];
+const armada = () => G.units.filter(u => !u.dead && u.armada);
+/* système libre d'où surgit l'armada : le plus proche de la capitale visée, à 3 sauts au moins */
+function armadaOrigin(target) {
+  const d = distFrom([target.cap]),
+    free = G.sys.filter(s => s.owner === null && d[s.id] >= 3 && d[s.id] < 99);
+  return free.sort((a, b) => d[a.id] - d[b.id])[0] || G.sys.find(s => s.owner === null) || null;
+}
+/* prochaine colonie visée : la plus proche du croiseur, la capitale en dernier */
+function armadaTarget(u, e) {
+  const colonies = own(e),
+    outer = colonies.filter(s => s.id !== e.cap),
+    pool = outer.length ? outer : colonies;
+  return pool.length
+    ? nearest(
+        u.loc,
+        pool.map(s => s.id),
+      )
+    : null;
+}
+function startCrisis(P) {
+  const target = leader(),
+    origin = target && armadaOrigin(target);
+  if (!origin) return;
+  const size = ARMADA_TAILLE + Math.floor(ARMADA_PAR_NIVEAU * Math.min(ARMADA_NIVEAU_MAX, pressure()));
+  G.crise = { e: target.id, t0: G.tick, n: size, etat: 'en cours' };
+  for (let i = 0; i < size; i++) {
+    const u = spawn(P, 'pir', origin.id);
+    Object.assign(u, { home: origin.id, armada: 1 });
+    u.max = u.hp = pirateHp() * ARMADA_PV;
+  }
+  log(
+    'evt',
+    'Une armada du Vide surgit à ' + origin.n + ' : ' + size + ' croiseurs marchent sur ' + target.n + '.',
+    [target.id, 0],
+  );
+  addDec('armada', { o: target.id, n: size, s: origin.id });
+}
+/* fin de la crise : armada détruite, dispersée après CRISE_DUREE cycles, ou cible anéantie */
+function endCrisis(fleet, etat, message) {
+  G.crise.etat = etat;
+  for (const u of fleet) Object.assign(u, { armada: 0, raid: null });
+  log('evt', message, [0, G.crise.e]);
+}
+function crisis(P) {
+  if (!G.crise) {
+    const due = G.tick >= CRISE_AU_PLUS_TARD || majors().some(e => victoryProgress(e) >= CRISE_AVANCE);
+    if (G.tick >= CRISE_DEBUT && due) startCrisis(P);
+    return;
+  }
+  if (G.crise.etat !== 'en cours') return;
+  const fleet = armada(),
+    target = G.emp[G.crise.e];
+  if (!fleet.length) return endCrisis(fleet, 'détruite', "L'armada du Vide est détruite.");
+  if (!target.alive || G.tick - G.crise.t0 > CRISE_DUREE)
+    return endCrisis(fleet, 'dispersée', "L'armada du Vide se disperse.");
+  for (const u of fleet) {
+    if (u.raid != null && G.sys[u.raid].owner === target.id) continue;
+    u.raid = armadaTarget(u, target);
+    if (u.raid == null) continue;
+    sendTo(u, u.raid);
+    if (target.id !== 0) defendColony(target, G.sys[u.raid]);
+  }
 }
 /* attrait d'une unité pour un pillard : convois chargés d'abord, unités armées à éviter */
 function preyValue(x) {
@@ -1872,6 +1974,7 @@ function pirates() {
   if (!G.sys.some(s => s.repaire) && G.tick % REPAIRE_REAPPARITION === 0) newLair();
   lairSpawns(P);
   pirateRaid(P);
+  crisis(P);
   for (const u of units(P)) {
     if (raidDuty(u) || u.path.length || enemiesHereAny(u)) continue;
     const target = raidTarget(u);
@@ -1988,7 +2091,8 @@ function shotDamage(a, b) {
     UT[a.t].atk *
     (1 + BONUS_TECH_COMBAT * (ea.tech.arme || 0)) *
     (1 + BONUS_AMELIORATION * upk(ea, a.t)) *
-    (a.vet ? 1 + VETERAN_DEGATS : 1);
+    (a.vet ? 1 + VETERAN_DEGATS : 1) *
+    (a.armada ? ARMADA_DEGATS : 1);
   const arm = UT[b.t].arm * (1 + BONUS_TECH_COMBAT * (eb.tech.blin || 0));
   return Math.max(DEGATS_MIN, atk * PART_ATTAQUE - arm * PART_BLINDAGE);
 }
@@ -2091,7 +2195,8 @@ function colonySiege(us, s) {
   if (att[0].emp === 4) {
     const e = G.emp[s.owner];
     gain(e, 'credits', 'pillage', -Math.min(e.res.credits, PILLAGE_PAR_CYCLE));
-    if (s.integ <= 0 && e.cap !== s.id) sack(s);
+    /* des pillards ne prennent jamais une capitale ; une armada, si */
+    if (s.integ <= 0 && (e.cap !== s.id || att.some(u => u.armada))) sack(s);
   } else {
     s.def -= att.reduce((x, u) => x + UT[u.t].atk, 0) * SIEGE_DEFENSE;
     if (s.def <= 0) capture(s, att[0].emp);
@@ -2181,17 +2286,7 @@ function capture(s, nw) {
   s.bld.chantier = 0;
   if (old.id === 0 || nw === 0 || known(G.emp[0], s.id))
     log('war', ne.n + " s'empare de " + s.n + ' (' + old.n + ').', [nw, old.id]);
-  if (old.cap === s.id) {
-    const o = own(old).sort((a, b) => b.pop - a.pop)[0];
-    if (o) {
-      old.cap = o.id;
-      o.bld.chantier = 1;
-    } else {
-      old.alive = false;
-      for (const u of units(old)) u.dead = 1;
-      log('war', old.n + ' est anéanti.', [old.id]);
-    }
-  }
+  if (old.cap === s.id) loseCapital(old);
 }
 
 /* économie et recherche */
@@ -2441,8 +2536,51 @@ const norm8 = s =>
       .slice(0, 10),
   fmtR = n => '' + Math.round(n);
 /* décisions jamais écartées par la limite de la file : elles engagent la paix ou la sécurité de la Ligue */
-const DECISIONS_PRIORITAIRES = ['paix', 'traite', 'ultimatum', 'raid'];
+const DECISIONS_PRIORITAIRES = ['paix', 'traite', 'ultimatum', 'raid', 'armada'];
 const DEC = {
+  armada: {
+    mk: d => {
+      const target = G.emp[d.o],
+        onUs = d.o === 0,
+        bold = G.emp[0].dip.temper === 'audacieuse';
+      return {
+        title: 'Une armada du Vide marche sur ' + target.n,
+        sh: 'ARMADA !',
+        q: 'ARMADA DU VIDE',
+        so: ['FORTIFIER', 'MOBILISER', 'ATTENDRE'],
+        ic: 'alerte',
+        def: onUs ? (bold ? 1 : 0) : 2,
+        ck: [
+          ['ALERTE', 'ARMADA DU VIDE'],
+          ['CIBLE', onUs ? 'LA LIGUE' : target.sh],
+          ['FORCE', d.n + ' CROISEURS'],
+          ['FORTIFIER', '-' + ARMADA_FORTIFIER.metal + ' METAL'],
+          ['MOBILISER', '-' + ARMADA_MOBILISER.credits + ' CR'],
+          ['ATTENDRE', 'RIEN'],
+        ],
+      };
+    },
+    fx: (d, i) => {
+      const p = G.emp[0];
+      if (i === 0 && p.res.metal >= ARMADA_FORTIFIER.metal) {
+        gain(p, 'metal', 'batiments', -ARMADA_FORTIFIER.metal);
+        for (const s of own(p)) s.def += ARMADA_FORTIFIER.defense;
+        log(
+          'war',
+          'Les colonies de la Ligue sont fortifiées contre l’armada (défense +' +
+            ARMADA_FORTIFIER.defense +
+            ').',
+          [0],
+        );
+      } else if (i === 1 && p.res.credits >= ARMADA_MOBILISER.credits) {
+        gain(p, 'credits', 'unites', -ARMADA_MOBILISER.credits);
+        for (let k = 0; k < ARMADA_MOBILISER.gardes; k++) spawn(p, 'gar', p.cap);
+        const stat = sx(p);
+        stat.un.gar = (stat.un.gar || 0) + ARMADA_MOBILISER.gardes;
+        log('war', ARMADA_MOBILISER.gardes + ' gardes sont mobilisés contre l’armada.', [0]);
+      } else log('evt', 'La Ligue observe l’armada sans réagir.', [0]);
+    },
+  },
   raid: {
     mk: d => ({
       title: 'Raid pirate en route vers ' + G.sys[d.s].n,
