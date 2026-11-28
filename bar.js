@@ -737,12 +737,12 @@ function pickZoom() {
   const hot = Object.keys(G.battle)
     .map(Number)
     .filter(id => G.battle[id] > G.tick - 6 && p.intel[id] && age(p, id) <= 2);
-  if (hot.length) return pick(hot);
+  if (hot.length) return barPick(hot);
   const ext = units(p, 'ext')
     .filter(u => u.m && u.m.k === 'mine' && !u.path.length)
     .map(u => u.loc);
-  if (ext.length && rnd() < 0.6) return pick(ext);
-  return pick(own(p)).id;
+  if (ext.length && barRnd() < 0.6) return barPick(ext);
+  return barPick(own(p)).id;
 }
 /* commandes */
 function wheelB(d) {

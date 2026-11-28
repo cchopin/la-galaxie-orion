@@ -19,6 +19,16 @@ function px(x, y, c, a = 1) {
   buf[i + 1] += (c[1] - buf[i + 1]) * a;
   buf[i + 2] += (c[2] - buf[i + 2]) * a;
 }
+/* aléa propre à la barre : il ne touche jamais G.rng, la simulation reste donc la même quel que soit l'affichage */
+let barRng = 0x9e3779b9;
+const barRnd = () => {
+  barRng = (barRng + 0x6d2b79f5) | 0;
+  let t = barRng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const barPick = a => a[Math.floor(barRnd() * a.length)];
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const dim = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const F3 = {

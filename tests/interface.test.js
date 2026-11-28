@@ -170,6 +170,19 @@ test('barre : les commandes ne lèvent aucune exception, quelle que soit la vue'
     }
 });
 
+test('barre : l’affichage ne modifie pas la simulation', () => {
+  const { hash } = require('./load.js');
+  const jouer = afficher => {
+    const S = partie(123, 0);
+    for (let i = 0; i < 400; i++) {
+      S.tick();
+      if (afficher) for (let j = 0; j < 12; j++) S.ev('barFrame(0.17)');
+    }
+    return [S.G.rng, hash(S.G)];
+  };
+  assert.deepEqual(jouer(true), jouer(false));
+});
+
 test('tutoriel : quatorze étapes, chacune allume la barre et produit un texte lisible', () => {
   const S = partie(11, 20);
   S.ev('tutOpen()');

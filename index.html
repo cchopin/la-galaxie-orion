@@ -5322,6 +5322,16 @@ function px(x, y, c, a = 1) {
   buf[i + 1] += (c[1] - buf[i + 1]) * a;
   buf[i + 2] += (c[2] - buf[i + 2]) * a;
 }
+/* aléa propre à la barre : il ne touche jamais G.rng, la simulation reste donc la même quel que soit l'affichage */
+let barRng = 0x9e3779b9;
+const barRnd = () => {
+  barRng = (barRng + 0x6d2b79f5) | 0;
+  let t = barRng;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+};
+const barPick = a => a[Math.floor(barRnd() * a.length)];
 const mix = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
 const dim = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
 const F3 = {
@@ -6281,12 +6291,12 @@ function pickZoom() {
   const hot = Object.keys(G.battle)
     .map(Number)
     .filter(id => G.battle[id] > G.tick - 6 && p.intel[id] && age(p, id) <= 2);
-  if (hot.length) return pick(hot);
+  if (hot.length) return barPick(hot);
   const ext = units(p, 'ext')
     .filter(u => u.m && u.m.k === 'mine' && !u.path.length)
     .map(u => u.loc);
-  if (ext.length && rnd() < 0.6) return pick(ext);
-  return pick(own(p)).id;
+  if (ext.length && barRnd() < 0.6) return barPick(ext);
+  return barPick(own(p)).id;
 }
 /* commandes */
 function wheelB(d) {
