@@ -469,6 +469,115 @@ test('pirates : une colonie sans défenseur est pillée et abîmée, jamais capt
   assert.equal(s.owner, 0);
 });
 
+/* ---------- raids et pression du niveau de campagne ---------- */
+test('raid : pas avant le cycle 200, puis une bande de trois pillards vers une colonie qui n’est pas une capitale', () => {
+  const S = fresh(),
+    P = S.G.emp[4],
+    repaire = repaires(S)[0],
+    cible = S.G.sys[S.G.adj[repaire.id][0]];
+  Object.assign(cible, { owner: 2, pop: 1, def: 1 });
+  S.G.tick = 199;
+  S.ev('pirateRaid')(P);
+  assert.equal(S.units(P).length, 0);
+  S.G.tick = 200;
+  S.ev('pirateRaid')(P);
+  const bande = S.units(P);
+  assert.equal(bande.length, 3);
+  const visee = S.G.sys[bande[0].raid];
+  assert.ok(visee.owner !== null && S.G.emp[visee.owner].cap !== visee.id);
+  assert.ok(bande.every(u => u.raid === visee.id && u.hp > 9 * 1.3));
+  assert.equal(S.G.raidT, 440, 'prochain raid dans 240 cycles au niveau 0');
+  S.ev('pirateRaid')(P);
+  assert.equal(S.units(P).length, 3, 'pas de second raid avant le délai');
+});
+
+test('raid : la Ligue visée reçoit une décision, un rival visé envoie ses gardes', () => {
+  const lancer = owner => {
+    const S = fresh(),
+      repaire = repaires(S)[0];
+    for (const s of repaires(S).slice(1)) s.repaire = false;
+    for (const s of S.G.sys) if (s.owner !== null && S.G.emp[s.owner].cap !== s.id) s.owner = null;
+    const cible = S.G.sys[S.G.adj[repaire.id][0]];
+    Object.assign(cible, { owner, pop: 1, def: 1 });
+    S.G.tick = 300;
+    S.ev('pirateRaid')(S.G.emp[4]);
+    return { S, cible };
+  };
+  const ligue = lancer(0);
+  assert.equal(ligue.S.G.dec.map(d => d.k + ':' + d.s).join(), 'raid:' + ligue.cible.id);
+  const rival = lancer(2);
+  assert.equal(rival.S.G.dec.length, 0);
+  const garde = rival.S.units(rival.S.G.emp[2], 'gar')[0];
+  assert.deepEqual({ ...garde.m }, { k: 'defense', to: rival.cible.id, until: 380 });
+});
+
+test('mise à sac : une colonie assiégée par des pirates tombe à zéro d’intégrité et redevient libre', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    s = S.G.sys.find(x => x.owner === null && !x.repaire);
+  Object.assign(s, { owner: 0, pop: 2, def: 0, integ: 4, bld: { ent: 1, tour: 1 } });
+  const bande = [0, 1].map(() => Object.assign(S.spawn(S.G.emp[4], 'pir', s.id), { raid: s.id }));
+  S.ev('combat()');
+  assert.equal(s.owner, null);
+  assert.equal(s.pop, 0);
+  assert.deepEqual({ ...s.bld }, {});
+  assert.equal(S.sx(p).sacked, 1);
+  assert.equal(S.sx(p).captL, 1);
+  assert.ok(
+    bande.every(u => u.raid === null),
+    'les pillards reprennent leurs rapines',
+  );
+});
+
+test('mise à sac : jamais la capitale', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    cap = S.G.sys[p.cap];
+  for (const u of S.units(p)) u.dead = 1;
+  Object.assign(cap, { def: 0, integ: 2 });
+  S.spawn(S.G.emp[4], 'pir', cap.id);
+  S.ev('combat()');
+  assert.equal(cap.integ, 0);
+  assert.equal(cap.owner, 0);
+});
+
+test('niveau de campagne : plus de repaires, raids plus fréquents et plus gros, tributs plus élevés', () => {
+  const a = fresh(9, 0, 0),
+    b = fresh(9, 6, 6);
+  assert.equal(repaires(a).length, 2);
+  assert.equal(repaires(b).length, 4);
+  assert.equal(a.ev('raidTribute()'), 60);
+  assert.equal(b.ev('raidTribute()'), 150);
+  assert.equal(b.ev('ultimatumTribute()'), 180);
+  for (const s of repaires(b))
+    Object.assign(b.G.sys[b.G.adj[s.id][0]], { owner: 2, pop: 1, def: 1, repaire: false });
+  b.G.tick = 200;
+  b.ev('pirateRaid')(b.G.emp[4]);
+  assert.equal(b.G.raidT, 200 + 110, 'période plancher');
+  assert.equal(b.units(b.G.emp[4]).length, 6);
+  b.G.lvl = 20;
+  assert.equal(b.ev('pressure()'), 8, 'la pression est comptée jusqu’au niveau 8');
+});
+
+test('niveau de campagne : rivaux mieux armés au départ, plus productifs et plus belliqueux', () => {
+  const a = fresh(9, 0, 0),
+    b = fresh(9, 6, 6);
+  assert.equal(b.units(b.G.emp[1], 'ass').length - a.units(a.G.emp[1], 'ass').length, 4);
+  assert.equal(b.units(b.G.emp[0], 'ass').length, a.units(a.G.emp[0], 'ass').length, 'pas la Ligue');
+  const revenu = (S, e) => {
+    e.fa = {};
+    S.ev('colonyCycle')(e, S.G.sys[e.cap]);
+    return e.fa.credits.colonies;
+  };
+  proche(revenu(b, b.G.emp[1]) / revenu(a, a.G.emp[1]), 1.54, 'revenus des rivaux au niveau 6');
+  proche(revenu(b, b.G.emp[0]) / revenu(a, a.G.emp[0]), 1, 'revenus de la Ligue');
+  assert.equal(a.ev('warMode')(a.G.emp[2]), 'jamais', 'la Guilde reste pacifique au niveau 0');
+  assert.equal(b.ev('warMode')(b.G.emp[2]), 'ecrasant');
+  assert.equal(b.ev('warMode')(b.G.emp[0]), 'jamais', 'la doctrine de la Ligue n’est pas touchée');
+  proche(a.ev('warRatio')(a.G.emp[1], 'opportuniste'), 1.35, 'ratio au niveau 0');
+  proche(b.ev('warRatio')(b.G.emp[1], 'opportuniste'), 1.05, 'ratio plancher');
+});
+
 /* ---------- combat et capture ---------- */
 test('siège : une colonie défendue par une unité armée ne perd ni défense ni intégrité', () => {
   const S = fresh(),

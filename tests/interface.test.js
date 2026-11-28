@@ -97,6 +97,8 @@ test('barre : chaque type de décision affiche ses fiches puis sa question, et s
     paix: { o: 1 },
     anomalie: { s: 5 },
     epave: { s: 5 },
+    raid: { s: S.G.emp[0].cap, n: 3, lair: 5 },
+    ultimatum: { o: 1 },
   };
   assert.deepEqual(Object.keys(cas).sort(), Object.keys(S.DEC).sort());
   for (const k in cas) {

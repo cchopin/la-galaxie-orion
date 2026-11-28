@@ -32,6 +32,8 @@ const parametres = S => {
     paix: { o: 1 },
     anomalie: { s: L[0] },
     epave: { s: L[0] },
+    raid: { s: S.G.emp[0].cap, n: 3, lair: L[1] },
+    ultimatum: { o: 1 },
   };
 };
 
@@ -287,6 +289,80 @@ test('décision : un gain ne laisse pas un stock au-dessus de son plafond', () =
   assert.equal(p.res.metal, 100);
 });
 
+test('raid : défendre rappelle tous les gardes sur la colonie visée', () => {
+  const S = fresh(),
+    p = S.G.emp[0],
+    cible = S.G.adj[p.cap][0];
+  Object.assign(S.G.sys[cible], { owner: 0, pop: 1, def: 1 });
+  S.spawn(p, 'gar', p.cap);
+  S.G.tick = 300;
+  poser(S, 'raid', { s: cible, n: 3, lair: 5 }, 0);
+  const gardes = S.units(p, 'gar');
+  assert.equal(gardes.length, 2);
+  for (const g of gardes) {
+    assert.deepEqual({ ...g.m }, { k: 'defense', to: cible, until: 380 });
+    assert.equal(g.path[g.path.length - 1], cible);
+  }
+  S.ev('aiGar')(gardes[0], p, 0, 2);
+  assert.equal(gardes[0].m.k, 'defense', 'le garde ne repart pas en patrouille pendant l’alerte');
+  S.G.tick = 381;
+  S.ev('aiGar')(gardes[0], p, 0, 2);
+  assert.notEqual(gardes[0].m && gardes[0].m.k, 'defense', 'fin de l’alerte');
+});
+
+test('raid : payer renvoie la bande à son repaire, sans crédits le raid continue', () => {
+  const cas = credits => {
+    const S = fresh(),
+      p = S.G.emp[0],
+      repaire = S.G.sys.find(s => s.repaire);
+    p.res.credits = credits;
+    const bande = [0, 1, 2].map(() => {
+      const u = S.spawn(S.G.emp[4], 'pir', repaire.id);
+      Object.assign(u, { home: repaire.id, raid: p.cap });
+      return u;
+    });
+    poser(S, 'raid', { s: p.cap, n: 3, lair: repaire.id }, 1);
+    return [p.res.credits, bande.filter(u => u.raid === p.cap).length];
+  };
+  assert.deepEqual(cas(100), [40, 0]);
+  assert.deepEqual(cas(30), [30, 3]);
+});
+
+test('ultimatum : payer achète une trêve, refuser ou ne pas pouvoir payer déclenche la guerre', () => {
+  const cas = (credits, i) => {
+    const S = fresh(),
+      [p, o] = S.G.emp;
+    p.res.credits = credits;
+    S.setRel(p, o, 0);
+    S.G.tick = 50;
+    const avant = o.res.credits;
+    poser(S, 'ultimatum', { o: 1 }, i);
+    return [p.status[1], p.res.credits, o.res.credits - avant, o.tcd.treve0, p.rel[1]];
+  };
+  assert.deepEqual(cas(100, 0), ['paix', 40, 60, 250, 5]);
+  assert.deepEqual(cas(100, 1), ['guerre', 100, -40, 250, -30]);
+  assert.deepEqual(cas(20, 0), ['guerre', 20, -40, 250, -30]);
+});
+
+test('ultimatum : un rival pose la question au lieu d’attaquer la Ligue, et respecte la trêve', () => {
+  const S = fresh(),
+    [p, o] = S.G.emp;
+  const considerWar = S.ev('considerWar');
+  /* une colonie du rival au contact de la capitale de la Ligue : frontière commune */
+  Object.assign(S.G.sys[S.G.adj[p.cap][0]], { owner: 1, pop: 1, def: 1 });
+  for (let i = 0; i < 12; i++) S.spawn(o, 'ass', o.cap);
+  o.res.credits = 200;
+  considerWar(o, [p]);
+  assert.equal(p.status[1], 'paix');
+  assert.equal(S.G.dec.map(d => d.k).join(), 'ultimatum');
+  considerWar(o, [p]);
+  assert.equal(S.G.dec.length, 1, 'un seul ultimatum à la fois');
+  S.decide(S.G.dec[0].id, 0);
+  considerWar(o, [p]);
+  assert.equal(S.G.dec.length, 0, 'pas de nouvel ultimatum pendant la trêve');
+  assert.equal(p.status[1], 'paix');
+});
+
 test('file de décisions : pas de doublon, paix et traité passent malgré la limite de trois', () => {
   const S = fresh();
   S.addDec('sabotage', { o: 1 });
@@ -299,6 +375,9 @@ test('file de décisions : pas de doublon, paix et traité passent malgré la li
   S.addDec('paix', { o: 1 });
   S.addDec('traite', { o: 2 });
   assert.equal(S.G.dec.length, 5);
+  S.addDec('raid', { s: S.G.emp[0].cap, n: 3, lair: 5 });
+  S.addDec('ultimatum', { o: 3 });
+  assert.equal(S.G.dec.length, 7, 'raid et ultimatum ne sont jamais écartés');
 });
 
 test('expiration : le choix par défaut suit le tempérament', () => {

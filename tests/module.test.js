@@ -22,6 +22,6 @@ test('module ES : la partie se remplace par setGame et les tables sont exportée
   sim.setGame(copie);
   assert.equal(sim.getGame().tick, 0);
   assert.equal(sim.units(sim.getGame().emp[0]).length, 7);
-  assert.deepEqual(Object.keys(sim.DEC).length, 10);
+  assert.ok(Object.keys(sim.DEC).length >= 10 && sim.DEC.convoi && sim.DEC.epave);
   assert.equal(sim.GATE.length, 5);
 });

@@ -102,7 +102,7 @@ const TUT = [
   {
     t: 'Les décisions',
     v: 'dec',
-    h: "<p>Certaines questions remontent sur la barre : convoi menacé, choix de la prochaine colonie, gisement riche, marchand de passage, allié qui demande de l'aide, traités, paix, épaves, anomalies. La barre montre d'abord le contexte en fiches (qui propose, la relation, ce que coûte chaque option), puis la question.</p><p class=\"tq\">Molette : changer d'option. Clic ou Start : valider. Back : reporter. Sans réponse, le choix par défaut s'applique.</p>",
+    h: "<p>Certaines questions remontent sur la barre : convoi menacé, raid pirate en route, ultimatum d'un rival, choix de la prochaine colonie, gisement riche, marchand de passage, allié qui demande de l'aide, traités, paix, épaves, anomalies. La barre montre d'abord le contexte en fiches (qui propose, la relation, ce que coûte chaque option), puis la question.</p><p class=\"tq\">Molette : changer d'option. Clic ou Start : valider. Back : reporter. Sans réponse, le choix par défaut s'applique.</p>",
   },
   {
     t: 'Où tout se règle',

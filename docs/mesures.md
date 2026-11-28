@@ -273,3 +273,42 @@ Points à surveiller dans la suite :
 - Le Chœur Lumen ne gagne plus aucune partie. Sa personnalité défensive n'a pas de voie propre depuis que la porte n'est plus dominante ; à traiter avec le point 2.
 - Le profil actif ne gagne que 4 parties sur 12, moins que le profil agressif (9). Répondre aux décisions ne paie pas assez face à une doctrine offensive.
 - Le coût de la porte n'a pas eu besoin de changer : les infrastructures absorbent déjà une part des excédents.
+
+### Point 2 : risque et niveau de campagne
+
+Constat de départ : le niveau de campagne ne durcissait rien. Aux niveaux 0, 3 et 6, la Ligue gagnait 22, 23 puis 25 parties sur 48 (son héritage compensait largement le bonus des rivaux), n'était jamais anéantie et ne perdait une colonie que dans 4 à 6 parties sur 48.
+
+Changements :
+
+- Raids pirates : à partir du cycle 200, une bande quitte régulièrement un repaire pour assiéger la colonie la moins défendue à sa portée, jamais une capitale. Une colonie assiégée par des pirates dont l'intégrité tombe à zéro est mise à sac : elle redevient libre et perd ses bâtiments. La Ligue est prévenue par une décision (défendre, payer, ignorer) ; les rivaux défendent toujours.
+- Ultimatum : un rival ne déclare plus la guerre à la Ligue par surprise. Il exige d'abord un tribut ; payer achète 200 cycles de trêve, refuser déclenche la guerre.
+- Niveau de campagne, compté jusqu'à 8 : un repaire de plus tous les 3 niveaux, raids plus fréquents (240 cycles moins 40 par niveau, 110 au moins), plus gros (3 pillards plus un tous les 2 niveaux) et attirés par la Ligue ; rivaux plus productifs (+9 % par niveau), mieux armés au départ, plus prompts à la guerre, y compris les pacifiques à partir du niveau 2.
+
+Mesures sur 24 graines x 4 profils, soit 96 parties par niveau. Douze graines ne suffisent pas à comparer deux profils : l'issue d'une partie est chaotique et l'écart entre deux profils sur 12 parties tient souvent du hasard.
+
+| Mesure | Niveau 0 | Niveau 3 | Niveau 6 | Cible |
+|---|---|---|---|---|
+| Victoires de la Ligue sans intervenir (profil défaut) | 54 % | 42 % | 29 % | 40 % au niveau 0, 25 % au niveau 3 |
+| Victoires en répondant aux décisions (profil actif) | 54 % | 58 % | 42 % | 60 % au niveau 3 |
+| Profil agressif | 75 % | 58 % | 42 % | |
+| Profil passif | 50 % | 50 % | 29 % | |
+| Ligue anéantie | 0 % | 0 % | 0 % | 5 à 10 % au niveau 3 |
+| Au moins une colonie perdue | 8 % | 13 % | 18 % | une partie sur trois |
+| Unités perdues par partie (médiane) | 6 | 11 | 11 | |
+| Raids contre la Ligue par partie | 1,2 | 2,9 | 3,4 | |
+| Ultimatums par partie | 0,0 | 0,1 | 0,2 | |
+| Vainqueurs | Ligue 58 %, Vaar 19 %, Guilde 13 %, Lumen 10 % | Ligue 52 %, Vaar 29 %, Guilde 10 %, Lumen 8 % | Ligue 35 %, Vaar 29 %, Guilde 20 %, Lumen 16 % | |
+| Types de victoire | Porte 48 %, ascension 33 %, domination 19 % | Porte 52 %, domination 26 %, ascension 22 % | Porte 56 %, domination 27 %, ascension 17 % | porte 55 % au plus |
+| Cycle de fin médian | 1 949 | 1 809 | 1 658 | |
+| Invariants | aucun écart | aucun écart | aucun écart | |
+
+Cibles atteintes : le niveau de campagne est maintenant un vrai levier de difficulté (54, 42 puis 29 % de victoires sans intervenir), répondre aux décisions rapporte davantage quand le niveau monte (58 % contre 42 % au niveau 3), et le Chœur Lumen retrouve des victoires.
+
+Cibles non atteintes, et pourquoi :
+
+- Ligue anéantie : toujours 0 %. Un rival ne peut attaquer la Ligue qu'en paix sans traité, avec une frontière commune et une nette supériorité ; les traités signés par défaut la protègent, et seule Vaar les refuse. Ce filet est un choix de jeu voulu (signer achète la sécurité). Le risque d'anéantissement est renvoyé à la crise de fin de partie, à remesurer alors.
+- Colonie perdue : 13 % des parties au niveau 3 au lieu d'une sur trois. Le choix par défaut « défendre » repousse la plupart des raids, ce qui est le comportement attendu d'un jeu automatique ; la perte survient quand les gardes manquent ou arrivent trop tard.
+
+Variantes écartées : rivaux à 90 ou 95 % des revenus de la Ligue au niveau 0 (la Ligue gagnait alors 58 à 67 % des parties sans intervenir) ; pente plus douce, +5 % de revenus et 25 cycles de moins par niveau (le palier visé au niveau 3 n'arrivait qu'au niveau 6).
+
+Mesure d'ablation sur le profil actif (12 graines, donc indicative) : laisser le choix par défaut pour les épaves et les anomalies fait passer la Ligue de 2 à 5 victoires. Signaler une épave (+2 de relation avec tous) vaut mieux que la fouiller ; l'écart reste dans le bruit mais invite à revoir ces deux décisions au point 3.

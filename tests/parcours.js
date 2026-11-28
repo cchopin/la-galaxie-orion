@@ -257,6 +257,8 @@ async function decisionsBarre(page) {
     ['paix', { o: 1 }],
     ['anomalie', { s: autre }],
     ['epave', { s: autre }],
+    ['raid', { s: G.emp[0].cap, n: 3, lair: autre }],
+    ['ultimatum', { o: 1 }],
   ];
   let ok = 0;
   for (const [k, p] of cas) {
@@ -288,6 +290,9 @@ async function decisionsBarre(page) {
   /* report avec Back */
   await page.evaluate(() => addDec('epave', { s: 0 }));
   await pause(400);
+  /* une alerte née des décisions précédentes (guerre déclarée) passerait devant et absorberait Back */
+  await fermerAlertes(page);
+  await pause(200);
   await page.locator('#bBack').click();
   await pause(200);
   const apres = await libelleBarre(page);

@@ -2074,6 +2074,8 @@ const STAT_DEC = {
   guerre: 'Guerre',
   anomalie: 'Anomalie',
   epave: 'Épave',
+  raid: 'Raid pirate',
+  ultimatum: 'Ultimatum',
   alliance: 'Alliance',
 };
 const totalDeliv = e => RES.reduce((a, k) => a + e.stats.deliv[k], 0);
@@ -2224,6 +2226,7 @@ function statCombat(p, X) {
     [X.capt + ' / ' + X.captL, 'Systèmes pris / perdus'],
     [p.stats.lairs, 'Repaires détruits'],
     [X.sab, 'Sabotages réussis'],
+    [X.sacked, 'Colonies mises à sac', X.sacked ? 'neg' : ''],
   ]);
   const kl = Object.keys(STAT_KILL)
     .filter(t => X.kill[t])
@@ -2402,6 +2405,18 @@ const AIDE = [
         "Toujours hostiles, sans diplomatie possible. Ils sortent de leurs repaires, visent d'abord les extracteurs chargés et pillent les crédits des colonies sans défenseur. Détruire un repaire rapporte 150 crédits.",
       ],
       [
+        'Raid pirate',
+        'De temps à autre, une bande quitte un repaire pour assiéger la colonie la moins défendue à sa portée, jamais une capitale. Quand la Ligue est visée, la barre pose la question dès le départ de la bande : défendre (tous les gardes rejoignent la colonie pour 80 cycles), payer un tribut (la bande fait demi-tour) ou ignorer. Les rivaux défendent toujours leurs colonies.',
+      ],
+      [
+        'Mise à sac',
+        "Une colonie assiégée par des pirates sans unité armée pour la défendre perd de l'intégrité à chaque cycle. À zéro, elle est mise à sac : elle redevient un système libre et ses bâtiments sont perdus. Les tourelles et les gardes l'évitent ; la capitale n'est jamais mise à sac.",
+      ],
+      [
+        'Ultimatum',
+        "La Ligue n'est jamais attaquée par surprise. Un rival qui s'estime assez fort exige d'abord un tribut sur la barre : payer achète une trêve de 200 cycles, refuser déclenche la guerre. Un traité signé avec ce rival l'empêche de poser un ultimatum.",
+      ],
+      [
         'Sabotage',
         'Proposé sur la barre quand un rival atteint la phase 3 de sa porte stellaire. Coût 150 crédits et −30 de relation. Trois chances sur quatre de lui faire perdre une phase.',
       ],
@@ -2535,7 +2550,7 @@ const AIDE = [
       ],
       [
         'Campagne',
-        "Une partie se joue dans une galaxie. Quand un empire remporte une victoire, la simulation s'arrête et un bilan s'affiche, sur la page comme sur la barre. Après une victoire de la Ligue, le niveau monte : les rivaux ont un plafond d'effectif plus haut et une porte stellaire moins chère, et la Ligue démarre avec un héritage (+40 métal, +25 énergie, +20 crédits par victoire, huit au plus).",
+        "Une partie se joue dans une galaxie. Quand un empire remporte une victoire, la simulation s'arrête et un bilan s'affiche, sur la page comme sur la barre. Après une victoire de la Ligue, le niveau monte et la galaxie suivante est plus disputée : repaires et raids pirates plus nombreux, bandes plus grosses qui visent davantage la Ligue, rivaux plus productifs (+9 % par niveau), mieux armés au départ, plus prompts à la guerre, avec un plafond d'effectif plus haut et une porte stellaire moins chère. En échange, la Ligue démarre avec un héritage (+40 métal, +25 énergie, +20 crédits par victoire, huit au plus). Le niveau reste le même après une défaite.",
       ],
       [
         "Rapport d'absence",

@@ -285,6 +285,29 @@ const HABITABILITE_MIN = 0.25, // habitabilité minimale d'un site de colonie
   SOIN_REPARATION = 2, // points de vie rendus aux unités présentes pendant une réparation
   ATTENTE_MAX_CHANTIER = 15, // cycles d'attente des ressources avant abandon
   DELAI_CHOIX_COLONIE = 90; // cycles entre deux décisions de site de colonie
+/* pression : ce qui durcit la partie avec le niveau de campagne G.lvl, compté jusqu'à 8 */
+const NIVEAU_PRESSION_MAX = 8,
+  REPAIRES_DEPART = 2, // plus un repaire tous les 3 niveaux
+  PIRATE_PV_PAR_NIVEAU = 0.6,
+  RAID_DEBUT = 200, // pas de raid avant ce cycle
+  RAID_PERIODE = 240, // cycles entre deux raids
+  RAID_PERIODE_PAR_NIVEAU = 40, // en moins par niveau
+  RAID_PERIODE_MIN = 110,
+  RAID_ATTRAIT_LIGUE = 1, // préférence des pillards pour les colonies de la Ligue, par niveau
+  RAID_TAILLE = 3, // pillards d'un raid, plus un tous les 2 niveaux
+  RAID_PV = 1.3, // les pillards d'un raid sont plus résistants que les autres
+  RAID_PORTEE = 6, // sauts au plus entre le repaire et la colonie visée
+  RAID_TRIBUT = 60, // crédits pour acheter le départ d'un raid, plus 15 par niveau
+  DEFENSE_RAID_DUREE = 80, // cycles pendant lesquels les gardes tiennent la colonie menacée
+  GUERRE_RATIO_PAR_NIVEAU = 0.06, // supériorité exigée en moins par niveau, pour les rivaux
+  GUERRE_RATIO_MIN = 1.05,
+  NIVEAU_RIVAUX_BELLIQUEUX = 2, // à partir de ce niveau, même les rivaux pacifiques attaquent un voisin écrasé
+  REVENU_RIVAUX_DEPART = 1, // revenus des colonies rivales au niveau 0, par rapport à ceux de la Ligue
+  BONUS_RIVAUX_PAR_NIVEAU = 0.09, // puis en plus par niveau
+  ASSAUTS_RIVAUX_PAR_NIVEAU = 0.7, // unités d'assaut de départ en plus pour chaque rival
+  ULTIMATUM_TRIBUT = 60, // crédits exigés par un rival avant de déclarer la guerre, plus 20 par niveau
+  ULTIMATUM_TREVE = 200, // cycles de paix achetés par le tribut
+  ULTIMATUM_RELATION = 5;
 /* diplomatie */
 const BONUS_DIPLOMATE = 15,
   DERIVE_FRONTIERE = 0.06, // relation perdue par cycle quand les territoires se touchent
@@ -631,6 +654,7 @@ function settleEmpire(def, i, capId) {
   observe(e, s.id, true);
   for (const a of G.adj[s.id]) observe(e, a, true);
   for (const [t, k] of START_FLEET) for (let j = 0; j < k; j++) spawn(e, t, s.id);
+  if (i) for (let j = 0; j < Math.floor(ASSAUTS_RIVAUX_PAR_NIVEAU * pressure()); j++) spawn(e, 'ass', s.id);
 }
 function startRelation(a, b) {
   const any = p => a.p === p || b.p === p;
@@ -687,7 +711,7 @@ function newGame(seed, lvl, leg) {
   pir.cap = -1;
   G.emp.push(pir);
   initRelations();
-  for (let k = 0; k < 2; k++) newLair();
+  for (let k = 0; k < REPAIRES_DEPART + Math.floor(pressure() / 3); k++) newLair();
   applyLegacy();
   log('int', "La Ligue d'Orion prend le commandement depuis " + sys[caps[0]].n + '.', [0]);
   return G;
@@ -763,6 +787,10 @@ function newLair() {
   }
 }
 const upk = (e, t) => (e.up && e.up[t]) || 0;
+/* niveau de campagne retenu pour durcir la partie */
+const pressure = () => Math.min(NIVEAU_PRESSION_MAX, G.lvl || 0);
+const raidTribute = () => RAID_TRIBUT + 15 * pressure();
+const ultimatumTribute = () => ULTIMATUM_TRIBUT + 20 * pressure();
 function sx(e) {
   const d = {
     trips: 0,
@@ -788,6 +816,7 @@ function sx(e) {
     dec: {},
     decAuto: 0,
     sab: 0,
+    sacked: 0,
   };
   if (!e.sx) e.sx = d;
   else for (const k in d) if (e.sx[k] == null) e.sx[k] = d[k];
@@ -1518,6 +1547,14 @@ function aiGar(u, e, rank, count) {
     if (u.hp < u.max * SEUIL_RETOUR_AU_COMBAT) return;
     u.m = null;
   }
+  if (u.m && u.m.k === 'defense') {
+    /* colonie menacée par un raid : le garde s'y rend et la tient jusqu'à la fin de l'alerte */
+    if (G.tick <= u.m.until && G.sys[u.m.to].owner === e.id) {
+      if (u.loc !== u.m.to && !u.path.length) sendTo(u, u.m.to);
+      return;
+    }
+    u.m = null;
+  }
   if (rank < Math.round((count * P.escorte) / 100) && garEscort(u, e, P)) return;
   if (u.path.length) return;
   garPatrol(u, e, P);
@@ -1826,15 +1863,86 @@ function aiBld(u, e) {
 /* cadence d'armement des repaires : de plus en plus rapide, effectif de plus en plus grand */
 const lairPeriod = () =>
   Math.max(PIRATE_PERIODE_MIN, PIRATE_PERIODE_DEBUT - Math.floor(G.tick / PIRATE_ACCELERATION));
-const lairCrew = () => PIRATES_PAR_REPAIRE + Math.floor(G.tick / PIRATE_RENFORT);
+const lairCrew = () => PIRATES_PAR_REPAIRE + Math.floor(G.tick / PIRATE_RENFORT) + Math.floor(pressure() / 2);
+const pirateHp = () => PIRATE_PV_BASE + G.tick / PIRATE_CYCLES_PAR_PV + PIRATE_PV_PAR_NIVEAU * pressure();
 function lairSpawns(P) {
   for (const s of G.sys) {
     if (!s.repaire || G.tick % lairPeriod() !== 0) continue;
     if (units(P).filter(u => u.home === s.id).length >= lairCrew()) continue;
     const u = spawn(P, 'pir', s.id);
     u.home = s.id;
-    u.max = u.hp = PIRATE_PV_BASE + G.tick / PIRATE_CYCLES_PAR_PV;
+    u.max = u.hp = pirateHp();
   }
+}
+/* colonie visée par un raid : la moins défendue à portée du repaire, hors capitales */
+function raidColony(lair) {
+  const d = distFrom([lair.id]);
+  let best = null,
+    bestScore = -1e9;
+  for (const s of G.sys) {
+    if (s.owner === null || d[s.id] > RAID_PORTEE || G.emp[s.owner].cap === s.id) continue;
+    const sc = -s.def - d[s.id] + rnd() * 2 + (s.owner === 0 ? RAID_ATTRAIT_LIGUE * pressure() : 0);
+    if (sc > bestScore) {
+      bestScore = sc;
+      best = s;
+    }
+  }
+  return best;
+}
+/* tous les gardes d'un empire rejoignent une colonie menacée et la tiennent le temps de l'alerte */
+function defendColony(e, s) {
+  for (const g of units(e, 'gar')) {
+    g.m = { k: 'defense', to: s.id, until: G.tick + DEFENSE_RAID_DUREE };
+    g.state = 'mission';
+    sendTo(g, s.id);
+  }
+}
+/* raid : une bande quitte un repaire pour une colonie précise et l'assiège jusqu'à la mettre à sac.
+   La Ligue est prévenue par une décision dès le départ de la bande */
+function pirateRaid(P) {
+  if (G.tick < RAID_DEBUT || (G.raidT || 0) > G.tick) return;
+  const lairs = G.sys.filter(s => s.repaire);
+  if (!lairs.length) return;
+  G.raidT = G.tick + Math.max(RAID_PERIODE_MIN, RAID_PERIODE - RAID_PERIODE_PAR_NIVEAU * pressure());
+  const lair = pick(lairs),
+    target = raidColony(lair);
+  if (!target) return;
+  const size = RAID_TAILLE + Math.floor(pressure() / 2);
+  for (let i = 0; i < size; i++) {
+    const u = spawn(P, 'pir', lair.id);
+    u.home = lair.id;
+    u.raid = target.id;
+    u.max = u.hp = pirateHp() * RAID_PV;
+    sendTo(u, target.id);
+  }
+  if (target.owner === 0) {
+    addDec('raid', { s: target.id, n: size, lair: lair.id });
+    return;
+  }
+  /* un rival défend toujours sa colonie */
+  defendColony(G.emp[target.owner], target);
+  if (known(G.emp[0], target.id))
+    log('evt', 'Un raid pirate part vers ' + target.n + ' (' + G.emp[target.owner].n + ').', [target.owner]);
+}
+/* un pillard en raid rejoint sa cible et y reste tant qu'elle est tenue ; renvoie vrai s'il est occupé */
+function raidDuty(u) {
+  if (u.raid == null) return false;
+  if (G.sys[u.raid].owner === null) {
+    u.raid = null;
+    return false;
+  }
+  if (u.loc !== u.raid && !u.path.length) sendTo(u, u.raid);
+  return true;
+}
+/* colonie mise à sac : perdue pour son propriétaire, ses bâtiments rasés ; les pillards repartent */
+function sack(s) {
+  const owner = G.emp[s.owner],
+    stat = sx(owner);
+  stat.captL++;
+  stat.sacked++;
+  log('war', s.n + ' est mise à sac par les pirates (' + owner.n + ').', [owner.id]);
+  Object.assign(s, { owner: null, pop: 0, def: 0, integ: 100, bld: {} });
+  for (const u of G.units) if (u.raid === s.id) u.raid = null;
 }
 /* attrait d'une unité pour un pillard : convois chargés d'abord, unités armées à éviter */
 function preyValue(x) {
@@ -1863,8 +1971,9 @@ function pirates() {
   const P = G.emp[4];
   if (!G.sys.some(s => s.repaire) && G.tick % REPAIRE_REAPPARITION === 0) newLair();
   lairSpawns(P);
+  pirateRaid(P);
   for (const u of units(P)) {
-    if (u.path.length || enemiesHereAny(u)) continue;
+    if (raidDuty(u) || u.path.length || enemiesHereAny(u)) continue;
     const target = raidTarget(u);
     if (target != null) sendTo(u, target);
   }
@@ -2040,6 +2149,7 @@ function colonySiege(us, s) {
   if (att[0].emp === 4) {
     const e = G.emp[s.owner];
     gain(e, 'credits', 'pillage', -Math.min(e.res.credits, PILLAGE_PAR_CYCLE));
+    if (s.integ <= 0 && e.cap !== s.id) sack(s);
   } else {
     s.def -= att.reduce((x, u) => x + UT[u.t].atk, 0) * SIEGE_DEFENSE;
     if (s.def <= 0) capture(s, att[0].emp);
@@ -2187,7 +2297,8 @@ function healDocked(e, s) {
 /* un cycle d'une colonie : revenus, défense, population, intégrité, mine, soins */
 function colonyCycle(e, s) {
   const integrity = s.integ / 100,
-    levelBonus = 1 + BONUS_NIVEAU_COLONIE * (colonyLevel(s) - 1);
+    rivalBonus = e.id ? REVENU_RIVAUX_DEPART + BONUS_RIVAUX_PAR_NIVEAU * pressure() : 1,
+    levelBonus = (1 + BONUS_NIVEAU_COLONIE * (colonyLevel(s) - 1)) * rivalBonus;
   for (const res of ['credits', 'metal', 'energie']) {
     const [fixed, perPop] = REVENU_COLONIE[res];
     gain(e, res, 'colonies', (fixed + perPop * s.pop) * integrity * levelBonus);
@@ -2308,16 +2419,34 @@ function relationDrift(a, b) {
     log('dip', 'Traité rompu entre ' + a.n + ' et ' + b.n + '.', [a.id, b.id]);
   } else for (const e of [a, b]) gain(e, 'credits', 'traites', REVENU_TRAITE);
 }
-function considerWar(e, contacts) {
-  if (e.dip.war === 'jamais' || contacts.some(o => hostile(e.id, o.id))) return;
-  const ratio = e.dip.war === 'ecrasant' ? GUERRE_RATIO_ECRASANT : GUERRE_RATIO_OPPORTUNISTE;
-  const t = contacts
-    .filter(o => e.status[o.id] === 'paix' && border(e, o) && combatPow(o) * ratio < combatPow(e))
-    .sort((x, y) => combatPow(x) - combatPow(y))[0];
-  if (!t || e.res.credits < GUERRE_COUT) return;
+/* attitude de guerre : celle de la doctrine, sauf pour un rival pacifique que le niveau de campagne rend belliqueux */
+function warMode(e) {
+  if (e.id && e.dip.war === 'jamais' && pressure() >= NIVEAU_RIVAUX_BELLIQUEUX) return 'ecrasant';
+  return e.dip.war;
+}
+/* supériorité de puissance exigée pour attaquer ; les rivaux en demandent moins quand le niveau monte */
+function warRatio(e, mode) {
+  const base = mode === 'ecrasant' ? GUERRE_RATIO_ECRASANT : GUERRE_RATIO_OPPORTUNISTE;
+  return e.id ? Math.max(GUERRE_RATIO_MIN, base - GUERRE_RATIO_PAR_NIVEAU * pressure()) : base;
+}
+const truceWithPlayer = e => (e.tcd.treve0 || 0) > G.tick || G.dec.some(d => d.k === 'ultimatum');
+function startWar(e, t) {
   gain(e, 'credits', 'diplomatie', -GUERRE_COUT);
   declareWar(e, t);
   rep(e, 'dip', true, 'guerre déclarée à ' + t.n);
+}
+function considerWar(e, contacts) {
+  const mode = warMode(e);
+  if (mode === 'jamais' || contacts.some(o => hostile(e.id, o.id))) return;
+  const ratio = warRatio(e, mode);
+  const t = contacts
+    .filter(o => e.status[o.id] === 'paix' && border(e, o) && combatPow(o) * ratio < combatPow(e))
+    .filter(o => o.id !== 0 || !truceWithPlayer(e))
+    .sort((x, y) => combatPow(x) - combatPow(y))[0];
+  if (!t || e.res.credits < GUERRE_COUT) return;
+  /* la Ligue n'est jamais attaquée par surprise : le rival pose d'abord un ultimatum sur la barre */
+  if (t.id === 0) addDec('ultimatum', { o: e.id });
+  else startWar(e, t);
 }
 function considerPeace(e, contacts) {
   const D = e.dip;
@@ -2367,7 +2496,90 @@ const norm8 = s =>
       .toUpperCase()
       .slice(0, 10),
   fmtR = n => '' + Math.round(n);
+/* décisions jamais écartées par la limite de la file : elles engagent la paix ou la sécurité de la Ligue */
+const DECISIONS_PRIORITAIRES = ['paix', 'traite', 'ultimatum', 'raid'];
 const DEC = {
+  raid: {
+    mk: d => ({
+      title: 'Raid pirate en route vers ' + G.sys[d.s].n,
+      sh: 'RAID !',
+      q: 'RAID PIRATE',
+      so: ['DEFENDRE', 'PAYER', 'IGNORER'],
+      ic: 'alerte',
+      def: G.emp[0].dip.temper === 'audacieuse' ? 2 : 0,
+      ck: [
+        ['ALERTE', 'RAID PIRATE'],
+        ['CIBLE', G.sys[d.s].n],
+        ['PILLARDS', d.n + ' EN ROUTE'],
+        ['DEFENDRE', 'GARDES RAPPELES'],
+        ['PAYER', '-' + raidTribute() + ' CR'],
+        ['IGNORER', 'RISQUE DE SAC'],
+      ],
+    }),
+    fx: (d, i) => {
+      const p = G.emp[0],
+        s = G.sys[d.s],
+        cost = raidTribute();
+      if (i === 0) {
+        defendColony(p, s);
+        log('war', 'Les gardes rejoignent ' + s.n + ' pour repousser le raid.', [0]);
+      } else if (i === 1 && p.res.credits >= cost) {
+        gain(p, 'credits', 'diplomatie', -cost);
+        for (const u of G.units)
+          if (u.raid === s.id) {
+            u.raid = null;
+            sendTo(u, u.home);
+          }
+        log(
+          'evt',
+          'Tribut versé aux pirates : le raid sur ' + s.n + ' fait demi-tour (-' + cost + ' crédits).',
+          [0],
+        );
+      } else log('war', 'Le raid pirate poursuit sa route vers ' + s.n + '.', [0]);
+    },
+  },
+  ultimatum: {
+    mk: d => {
+      const o = G.emp[d.o],
+        ratio = (combatPow(G.emp[0]) / Math.max(1, combatPow(o))).toFixed(1).replace('.', ',');
+      return {
+        title: 'Ultimatum de ' + o.n,
+        sh: 'ULTIMATUM',
+        q: 'TRIBUT ' + o.sh,
+        so: ['PAYER', 'REFUSER'],
+        em: o.id,
+        def: G.emp[0].dip.temper === 'audacieuse' ? 1 : 0,
+        ck: [
+          ['ULTIMATUM', o.sh],
+          ['EXIGE', ultimatumTribute() + ' CR'],
+          ['NOTRE FORCE', 'X' + ratio],
+          ['PAYER', 'TREVE ' + ULTIMATUM_TREVE + ' C'],
+          ['REFUSER', 'GUERRE'],
+        ],
+      };
+    },
+    fx: (d, i) => {
+      const p = G.emp[0],
+        o = G.emp[d.o],
+        cost = ultimatumTribute();
+      if (!o.alive || p.status[o.id] !== 'paix') return;
+      if (i === 0 && p.res.credits >= cost) {
+        gain(p, 'credits', 'diplomatie', -cost);
+        gain(o, 'credits', 'diplomatie', cost);
+        o.tcd.treve0 = G.tick + ULTIMATUM_TREVE;
+        setRel(p, o, p.rel[o.id] + ULTIMATUM_RELATION);
+        log(
+          'dip',
+          'Tribut versé à ' + o.n + ' : trêve de ' + ULTIMATUM_TREVE + ' cycles (-' + cost + ' crédits).',
+          [0, o.id],
+        );
+      } else {
+        o.tcd.treve0 = G.tick + ULTIMATUM_TREVE;
+        if (o.res.credits >= GUERRE_COUT) startWar(o, p);
+        else log('dip', o.n + ' renonce à la guerre faute de moyens.', [0, o.id]);
+      }
+    },
+  },
   convoi: {
     mk: d => {
       const s = G.sys[d.s];
@@ -2732,7 +2944,7 @@ const DEC = {
 };
 function addDec(k, p) {
   if (G.dec.some(d => d.k === k && d.o === p.o && d.s === p.s)) return;
-  if (G.dec.length >= DECISIONS_EN_ATTENTE_MAX && k !== 'paix' && k !== 'traite') return;
+  if (G.dec.length >= DECISIONS_EN_ATTENTE_MAX && !DECISIONS_PRIORITAIRES.includes(k)) return;
   const d = { id: G.nid++, k, ...p, t: G.tick, ttl: DUREE_DECISION };
   Object.assign(d, DEC[k].mk(d));
   G.dec.push(d);
@@ -5167,6 +5379,8 @@ const STAT_DEC = {
   guerre: 'Guerre',
   anomalie: 'Anomalie',
   epave: 'Épave',
+  raid: 'Raid pirate',
+  ultimatum: 'Ultimatum',
   alliance: 'Alliance',
 };
 const totalDeliv = e => RES.reduce((a, k) => a + e.stats.deliv[k], 0);
@@ -5317,6 +5531,7 @@ function statCombat(p, X) {
     [X.capt + ' / ' + X.captL, 'Systèmes pris / perdus'],
     [p.stats.lairs, 'Repaires détruits'],
     [X.sab, 'Sabotages réussis'],
+    [X.sacked, 'Colonies mises à sac', X.sacked ? 'neg' : ''],
   ]);
   const kl = Object.keys(STAT_KILL)
     .filter(t => X.kill[t])
@@ -5495,6 +5710,18 @@ const AIDE = [
         "Toujours hostiles, sans diplomatie possible. Ils sortent de leurs repaires, visent d'abord les extracteurs chargés et pillent les crédits des colonies sans défenseur. Détruire un repaire rapporte 150 crédits.",
       ],
       [
+        'Raid pirate',
+        'De temps à autre, une bande quitte un repaire pour assiéger la colonie la moins défendue à sa portée, jamais une capitale. Quand la Ligue est visée, la barre pose la question dès le départ de la bande : défendre (tous les gardes rejoignent la colonie pour 80 cycles), payer un tribut (la bande fait demi-tour) ou ignorer. Les rivaux défendent toujours leurs colonies.',
+      ],
+      [
+        'Mise à sac',
+        "Une colonie assiégée par des pirates sans unité armée pour la défendre perd de l'intégrité à chaque cycle. À zéro, elle est mise à sac : elle redevient un système libre et ses bâtiments sont perdus. Les tourelles et les gardes l'évitent ; la capitale n'est jamais mise à sac.",
+      ],
+      [
+        'Ultimatum',
+        "La Ligue n'est jamais attaquée par surprise. Un rival qui s'estime assez fort exige d'abord un tribut sur la barre : payer achète une trêve de 200 cycles, refuser déclenche la guerre. Un traité signé avec ce rival l'empêche de poser un ultimatum.",
+      ],
+      [
         'Sabotage',
         'Proposé sur la barre quand un rival atteint la phase 3 de sa porte stellaire. Coût 150 crédits et −30 de relation. Trois chances sur quatre de lui faire perdre une phase.',
       ],
@@ -5628,7 +5855,7 @@ const AIDE = [
       ],
       [
         'Campagne',
-        "Une partie se joue dans une galaxie. Quand un empire remporte une victoire, la simulation s'arrête et un bilan s'affiche, sur la page comme sur la barre. Après une victoire de la Ligue, le niveau monte : les rivaux ont un plafond d'effectif plus haut et une porte stellaire moins chère, et la Ligue démarre avec un héritage (+40 métal, +25 énergie, +20 crédits par victoire, huit au plus).",
+        "Une partie se joue dans une galaxie. Quand un empire remporte une victoire, la simulation s'arrête et un bilan s'affiche, sur la page comme sur la barre. Après une victoire de la Ligue, le niveau monte et la galaxie suivante est plus disputée : repaires et raids pirates plus nombreux, bandes plus grosses qui visent davantage la Ligue, rivaux plus productifs (+9 % par niveau), mieux armés au départ, plus prompts à la guerre, avec un plafond d'effectif plus haut et une porte stellaire moins chère. En échange, la Ligue démarre avec un héritage (+40 métal, +25 énergie, +20 crédits par victoire, huit au plus). Le niveau reste le même après une défaite.",
       ],
       [
         "Rapport d'absence",
@@ -7657,7 +7884,7 @@ const TUT = [
   {
     t: 'Les décisions',
     v: 'dec',
-    h: "<p>Certaines questions remontent sur la barre : convoi menacé, choix de la prochaine colonie, gisement riche, marchand de passage, allié qui demande de l'aide, traités, paix, épaves, anomalies. La barre montre d'abord le contexte en fiches (qui propose, la relation, ce que coûte chaque option), puis la question.</p><p class=\"tq\">Molette : changer d'option. Clic ou Start : valider. Back : reporter. Sans réponse, le choix par défaut s'applique.</p>",
+    h: "<p>Certaines questions remontent sur la barre : convoi menacé, raid pirate en route, ultimatum d'un rival, choix de la prochaine colonie, gisement riche, marchand de passage, allié qui demande de l'aide, traités, paix, épaves, anomalies. La barre montre d'abord le contexte en fiches (qui propose, la relation, ce que coûte chaque option), puis la question.</p><p class=\"tq\">Molette : changer d'option. Clic ou Start : valider. Back : reporter. Sans réponse, le choix par défaut s'applique.</p>",
   },
   {
     t: 'Où tout se règle',

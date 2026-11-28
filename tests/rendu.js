@@ -31,6 +31,7 @@ const PARAMS_DEC = `(() => {
     convoi: { u: u.id, s: u.loc, n: 2 }, colonie: { a: L[0], b: L[1] }, marchand: { r: 'metal', sens: 'vente' },
     sabotage: { o: 1 }, aide: { o: 2, f: 1 }, gisement: { s: L[0], r: 'metal', amt: 800 }, traite: { o: 2 },
     paix: { o: 1 }, anomalie: { s: L[0] }, epave: { s: L[0] },
+    raid: { s: p.cap, n: 3, lair: L[1] }, ultimatum: { o: 1 },
   };
 })()`;
 
