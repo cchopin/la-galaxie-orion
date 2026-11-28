@@ -565,9 +565,9 @@ test('niveau de campagne : rivaux mieux armés au départ, plus productifs et pl
   assert.equal(b.units(b.G.emp[1], 'ass').length - a.units(a.G.emp[1], 'ass').length, 4);
   assert.equal(b.units(b.G.emp[0], 'ass').length, a.units(a.G.emp[0], 'ass').length, 'pas la Ligue');
   const revenu = (S, e) => {
-    e.fa = {};
+    const avant = e.res.credits;
     S.ev('colonyCycle')(e, S.G.sys[e.cap]);
-    return e.fa.credits.colonies;
+    return e.res.credits - avant;
   };
   proche(revenu(b, b.G.emp[1]) / revenu(a, a.G.emp[1]), 1.54, 'revenus des rivaux au niveau 6');
   proche(revenu(b, b.G.emp[0]) / revenu(a, a.G.emp[0]), 1, 'revenus de la Ligue');
@@ -576,6 +576,22 @@ test('niveau de campagne : rivaux mieux armés au départ, plus productifs et pl
   assert.equal(b.ev('warMode')(b.G.emp[0]), 'jamais', 'la doctrine de la Ligue n’est pas touchée');
   proche(a.ev('warRatio')(a.G.emp[1], 'opportuniste'), 1.35, 'ratio au niveau 0');
   proche(b.ev('warRatio')(b.G.emp[1], 'opportuniste'), 1.05, 'ratio plancher');
+});
+
+test('flux : seule la Ligue tient une comptabilité par origine, les stocks des rivaux évoluent quand même', () => {
+  const S = fresh();
+  for (let i = 0; i < 60; i++) S.tick();
+  const [p, o] = S.G.emp;
+  assert.ok(p.fl && Object.keys(p.fl.metal).length > 0);
+  assert.equal(o.fa, undefined);
+  assert.equal(o.fl, undefined);
+  assert.equal(o.stats.fills, undefined);
+  assert.ok(o.stats.deliv.metal > 0, 'les rivaux livrent toujours');
+  assert.ok(
+    p.stats.fills.every(
+      v => Math.round(v * 100) === v * 100 || Math.abs(v * 100 - Math.round(v * 100)) < 1e-9,
+    ),
+  );
 });
 
 /* ---------- crise de fin de partie ---------- */

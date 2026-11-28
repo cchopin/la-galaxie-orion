@@ -937,7 +937,9 @@ const score = e =>
       TECH.reduce((a, t) => a + e.tech[t.k], 0) * 5 +
       combatPow(e) * 0.3,
   );
+/* comptabilité des flux par origine : tenue pour la Ligue seule, c'est son tableau de bord qui la lit */
 function flow(e, r, src, a) {
+  if (e.id !== 0) return;
   if (!e.fa) e.fa = {};
   const f = (e.fa[r] = e.fa[r] || {});
   f[src] = (f[src] || 0) + a;
@@ -1318,8 +1320,11 @@ function extUnload(u, e) {
     const stat = sx(e);
     stat.trips++;
     if (u.cargo > stat.best) stat.best = u.cargo;
-    (e.stats.fills = e.stats.fills || []).push(u.cargo / extCap(e));
-    if (e.stats.fills.length > 40) e.stats.fills.shift();
+    if (e.id === 0) {
+      /* taux de remplissage des derniers convois, pour le tableau de bord de la Ligue */
+      (e.stats.fills = e.stats.fills || []).push(Math.round((u.cargo / extCap(e)) * 100) / 100);
+      if (e.stats.fills.length > 40) e.stats.fills.shift();
+    }
     u.cargo = 0;
   }
   u.m = null;
@@ -3585,6 +3590,13 @@ function setLimits(limits) {
 }
 /* sauvegarde d'une version antérieure : historique en liste d'objets, converti en colonnes */
 function migrateState(g) {
+  /* les rivaux ne tiennent plus de comptabilité de flux ni d'historique de remplissage */
+  for (const e of g.emp.slice(1)) {
+    delete e.fa;
+    delete e.fr;
+    delete e.fl;
+    delete e.stats.fills;
+  }
   if (g.logN == null) {
     /* le marqueur « déjà vu » que la barre posait sur chaque ligne du journal n'existe plus */
     g.logN = g.log.length;
