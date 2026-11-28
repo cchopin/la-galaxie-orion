@@ -1,0 +1,167 @@
+# Mesures de référence
+
+Relevé du 28 novembre 2026, sur les sources importées sans modification (commit `faf18f7`), avant tout refactoring et tout changement de règle. Ces chiffres servent de point de comparaison pour les étapes 2 et 3.
+
+Environnement : Node 26.13.1, Python 3.15.2, Google Chrome piloté par Playwright 1.65, macOS sur 12 cœurs.
+
+## Reproduire
+
+```
+npm run batterie     # 48 parties, environ 15 s, résultat dans tests/sortie/batterie.md et .json
+npm run parcours     # environ 45 s, résultat et captures dans tests/sortie/parcours/
+```
+
+Les deux commandes renvoient un code de sortie non nul en cas d'écart (invariant rompu, anomalie d'interface). Le dossier `tests/sortie/` n'est pas versionné.
+
+## État des quatre commandes
+
+| Commande | Résultat |
+|---|---|
+| `npm run format` | Aucun fichier modifié |
+| `npm run lint` | 0 erreur, 46 avertissements |
+| `npm test` | 16 tests sur 16 |
+| `npm run build` | `index.html` identique à celui de l'archive (241 580 octets) |
+
+Détail du lint :
+
+| Fichier | Fonctions de plus de 60 lignes | Complexité supérieure à 15 | Variable inutilisée |
+|---|---|---|---|
+| `ui.js` | 9 | 4 | 1 (`p` dans `pgSynth`) |
+| `sim.js` | 5 | 14 | 0 |
+| `bar.js` | 5 | 7 | 0 |
+| `legend.js` | 1 | 0 | 0 |
+| Total | 20 | 25 | 1 |
+
+## Batterie de simulation
+
+### Protocole
+
+- 12 graines (1000 + 7919 x i, i de 0 à 11) x 4 profils, 3 000 cycles au plus, niveau de campagne 0, sans héritage.
+- Profil défaut : doctrine d'origine, aucune réponse aux décisions (choix par défaut à expiration).
+- Profil agressif : guerre opportuniste, paix jamais, tempérament audacieux, 6 assauts et 3 gardes visés, groupe de 3, aucune réponse.
+- Profil passif : guerre jamais, paix et traités toujours, 1 assaut et 5 gardes visés, assauts sur les pirates, aucune réponse.
+- Profil actif : doctrine d'origine, réponse à chaque décision 3 cycles après son apparition, avec le choix qu'un joueur attentif ferait (escorter si un garde existe, accepter le marchand si le stock le permet, saboter si 150 crédits, aider si les ressources suffisent, signer les traités, accepter la paix sauf nette supériorité, étudier les anomalies, récupérer les épaves).
+- Durées converties à vitesse x1 : 2 secondes par cycle.
+
+### Issue des parties
+
+| Mesure | Valeur |
+|---|---|
+| Types de victoire | Porte stellaire 44, domination 3, ascension 1 |
+| Vainqueurs | Ligue d'Orion 25, Guilde de Sel 16, Chœur Lumen 4, Hégémonie Vaar 3 |
+| Parties sans vainqueur à 3 000 cycles | 0 |
+| Ligue anéantie | 0 partie sur 48 |
+| Rang final de la Ligue au score | 1er 21, 2e 16, 3e 10, 4e 1 |
+| Colonies de la Ligue en fin de partie | médiane 9, de 3 à 23 |
+
+Les trois dominations sont toutes obtenues par le profil agressif (cycles 809, 968 et 1 068). La seule ascension est celle de la Guilde, au cycle 2 664. Les 23 défaites de la Ligue sont des courses à la porte perdues (Guilde 15, Lumen 4, Vaar 3) plus cette ascension.
+
+| Profil | Victoires de la Ligue | Types de victoire | Cycle de fin, médiane (min à max) | Durée à x1 | Rang médian |
+|---|---|---|---|---|---|
+| Défaut | 4 sur 12 | Porte 12 | 1 649 (1 452 à 2 303) | 55 min | 2 |
+| Agressif | 7 sur 12 | Porte 9, domination 3 | 1 597 (809 à 2 183) | 53 min | 1 |
+| Passif | 5 sur 12 | Porte 12 | 1 514 (1 194 à 2 481) | 50 min | 2 |
+| Actif | 9 sur 12 | Porte 11, ascension 1 | 1 869 (1 304 à 2 664) | 62 min | 2 |
+| Ensemble | 25 sur 48 | Porte 44, domination 3, ascension 1 | 1 636 (809 à 2 664) | 55 min (27 à 89) | 2 |
+
+Première colonie fondée : cycle 13 en médiane, quel que soit le profil.
+
+### Décisions
+
+| Profil | Décisions pour 1 000 cycles (médiane) | Plus long creux sans nouvelle décision (médiane) | Plus long temps sans aucune décision en attente (médiane) |
+|---|---|---|---|
+| Défaut | 8,5 | 450 | 421 |
+| Agressif | 11,8 | 294 | 265 |
+| Passif | 8,0 | 438 | 409 |
+| Actif | 9,1 | 342 | 338 |
+| Ensemble | 9,1 | 367 | 355 |
+
+Sur l'ensemble : quartiles du plus long creux à 285 et 467 cycles, maximum 916. Le creux dépasse 150 cycles dans 46 parties sur 48.
+
+| Type de décision | Total sur 48 parties | Pour 1 000 cycles |
+|---|---|---|
+| Marchand itinérant | 196 | 2,4 |
+| Sabotage de porte | 147 | 1,8 |
+| Gisement riche | 82 | 1,0 |
+| Aide à un allié | 77 | 1,0 |
+| Site de colonie | 49 | 0,6 |
+| Paix | 49 | 0,6 |
+| Anomalie | 44 | 0,5 |
+| Convoi menacé | 43 | 0,5 |
+| Traité | 37 | 0,5 |
+| Épave | 21 | 0,3 |
+
+### Unités inactives de la Ligue
+
+Part des cycles où une unité n'a ni mission ni trajet, médiane sur les parties.
+
+| Type | Défaut | Agressif | Passif | Actif | Ensemble |
+|---|---|---|---|---|---|
+| Explorateurs | 1 % | 7 % | 1 % | 1 % | 1 % |
+| Extracteurs | 0 % | 0 % | 0 % | 0 % | 0 % |
+| Gardes | 0 % | 0 % | 0 % | 0 % | 0 % |
+| Assaut | 37 % | 32 % | 53 % | 41 % | 40 % |
+| Constructeurs | 93 % | 89 % | 92 % | 94 % | 92 % |
+
+### Blocages les plus fréquents
+
+Un blocage est compté à chaque cycle où il est signalé dans le journal des ordres. Total sur 48 parties (80 797 cycles).
+
+| Blocage | Cycles signalés | Pour 1 000 cycles |
+|---|---|---|
+| Production : effectif maximum atteint | 2 081 | 25,8 |
+| Construction : colonie en attente, manque de métal | 1 296 | 16,0 |
+| Production : assaut en attente, manque de métal | 1 005 | 12,4 |
+| Logistique : convoi rappelé, menace | 661 | 8,2 |
+| Construction : tourelle en attente, manque de métal | 493 | 6,1 |
+| Production : garde en attente, manque de métal | 278 | 3,4 |
+| Construction : station minière en attente, manque de métal | 240 | 3,0 |
+| Production : extracteur en attente, manque de métal | 204 | 2,5 |
+| Construction : balise en attente, manque de métal | 184 | 2,3 |
+| Production : constructeur en attente, manque de métal | 158 | 2,0 |
+
+### Invariants et ressources techniques
+
+| Mesure | Valeur |
+|---|---|
+| Invariants, contrôlés tous les 10 cycles | Aucun écart sur 48 parties |
+| Sauvegarde JSON en fin de partie | médiane 183 Kio, maximum 202 Kio |
+| Temps par cycle (Node, 8 parties en parallèle) | 1,1 ms en moyenne, 2,5 ms au 95e centile, pire cycle 25 ms |
+
+Composition de la sauvegarde (graine 1000, cycle 1 500, 187 Kio) : historique des statistiques `G.stat` 40 %, empires 25 % (dont renseignement et journal des ordres de la Ligue), unités 15 %, journal `G.log` 15 %, systèmes 5 %.
+
+Invariants contrôlés : stocks finis, positifs et sous le plafond pour chaque empire ; points de vie finis, strictement positifs et sous leur maximum ; position valide ; cargaison des extracteurs entre zéro et la soute ; intégrité des colonies entre 0 et 100 ; réserve des gisements entre zéro et leur maximum ; cinq décisions en attente au plus.
+
+## Parcours d'interface
+
+Résultat : aucune anomalie. Durée 45 secondes environ.
+
+| Étape | Contenu | Résultat |
+|---|---|---|
+| Tutoriel à 1 440 px | 14 étapes, barre allumée à chaque étape | Les trois boutons restent à la même position |
+| Pages | 700 cycles simulés, puis clic sur tous les boutons, listes, curseurs et cases de chaque page | 112 actions, aucune erreur |
+| Barre latérale | Vitesses, légende, réouverture du tutoriel | Conforme |
+| Commandes de la barre | Molette, clic, Start/Pause, Back, touches du clavier | Les cinq vues sont atteintes |
+| Décisions | Les 10 types de `DEC` (le marchand dans les deux sens), affichés, parcourus à la molette, validés au clic ; report par Back | 11 sur 11 |
+| Rechargement | Cycle conservé, tutoriel non rouvert | Conforme |
+| Absence | 10 minutes simulées, rapport affiché puis fermé | 300 cycles rejoués |
+| Largeurs | 9 pages à 1 440, 1 024, 768 et 390 px | Aucun débordement horizontal |
+| Tutoriel à 390 px | 14 étapes | Boutons à position fixe |
+| Fins de partie | Victoire puis défaite, sur la page et sur la barre | Galaxie suivante lancée depuis la barre, puis depuis la page |
+| Nouvelle partie | Double clic de confirmation | Conforme |
+
+Contrôles appliqués à chaque étape : aucune exception JavaScript, aucune erreur console, ni « undefined » ni « NaN » dans le texte affiché ou dans un attribut. Le débordement horizontal est recherché élément par élément, car `body` porte `overflow-x: clip` et masquerait un défilement de page ; les éléments placés dans un conteneur à défilement horizontal (tableaux, carte, navigation étroite) ne comptent pas.
+
+Limites du parcours : il s'appuie sur les fonctions globales de la page (`tick`, `addDec`, `decide`, `save`, `render`) pour avancer la simulation et provoquer les décisions, et sur la sauvegarde locale pour lire l'état. Les polices distantes sont remplacées par une réponse vide pour que le test tourne sans réseau.
+
+## Écarts avec les chiffres annoncés
+
+| Annoncé | Mesuré | Commentaire |
+|---|---|---|
+| 44 parties sur 48 finissent par la porte | 44 sur 48 | Identique |
+| Le joueur n'est jamais anéanti | 0 sur 48 | Identique |
+| Le joueur finit premier ou deuxième | 37 sur 48, mais 10 troisièmes places et 1 quatrième | Le classement au score n'est pas la victoire : la Ligue perd 23 parties sur 48, presque toujours une course à la porte contre la Guilde |
+| Creux médian de 350 cycles | 367 | Proche |
+| Constructeurs inactifs 91 % du temps | 92 % | Proche |
+| Parties de 35 à 55 minutes à x1 | médiane 55 min, de 27 à 89 min | Les parties mesurées ici sont un peu plus longues |
+| Sauvegarde d'environ 170 Ko | 183 Kio en médiane, 202 au plus | Un peu plus lourde en fin de partie |
