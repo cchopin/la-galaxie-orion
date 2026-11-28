@@ -49,7 +49,7 @@ function load() {
     const s = localStorage.getItem('orion3');
     if (s) {
       const g = JSON.parse(s);
-      if (g && g.v === 3) return g;
+      if (g && g.v === 3) return migrateState(g);
     }
   } catch (e) {}
   return null;
@@ -415,7 +415,7 @@ const costText = cost =>
     .join(', ');
 
 /* séries */
-const ST = () => G.stat;
+const ST = () => histAll();
 function win(n) {
   const s = ST();
   return [s[Math.max(0, s.length - 1 - n)], s[s.length - 1]];
@@ -865,8 +865,8 @@ function alerts() {
   const p = P(),
     A = [];
   FIX = [];
-  const old = G.stat[G.stat.length - 26],
-    cur = G.stat[G.stat.length - 1];
+  const old = histAt(histLength() - 26),
+    cur = histAt(histLength() - 1);
   alertCrisis(p, A);
   alertCollapse(p, A, old, cur);
   alertRivals(p, A);
@@ -1813,7 +1813,7 @@ const rng = (id, v, mn, mx, st, suf) =>
   suf +
   '</output></span>';
 function snapRates(t0, t1) {
-  const s = G.stat.filter(x => x.t >= t0 && x.t <= t1);
+  const s = ST().filter(x => x.t >= t0 && x.t <= t1);
   if (s.length < 2) return null;
   const a = s[0],
     b = s[s.length - 1],

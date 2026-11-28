@@ -570,7 +570,7 @@ function newGame(seed, lvl, leg) {
     hist: [],
     battle: {},
     sel: null,
-    stat: [],
+    stat: newHistory(),
     jalons: [],
   };
   const caps = pickCapitals(sys, dist);
@@ -3536,6 +3536,63 @@ function situations() {
   ambientSituation(p);
 }
 
+/* ---------- historique des statistiques ----------
+   Une colonne de nombres par mesure, la plus ancienne en tête : bien plus léger en mémoire et dans la sauvegarde
+   qu'une liste d'objets. Chaque colonne est [nom, écriture, lecture] ; les valeurs sont stockées en entiers */
+const entier = [v => Math.round(v), v => v];
+const HIST_COLS = [
+  ['t', ...entier],
+  ['lost', ...entier],
+  ['lostU', ...entier],
+  ['fresh', ...entier],
+  ['known', ...entier],
+  ['avail', v => Math.round(v * 100), v => v / 100],
+  ['units', ...entier],
+  ['pow', v => Math.round(v * 10), v => v / 10],
+  ['cols', ...entier],
+  ['kills', ...entier],
+  ['bn', ...entier],
+];
+const HIST_DELIV = RES.map(r => 'd_' + r),
+  HIST_SCORE = [0, 1, 2, 3, 4].map(i => 's' + i);
+const newHistory = () =>
+  Object.fromEntries([...HIST_COLS.map(c => c[0]), ...HIST_DELIV, ...HIST_SCORE].map(name => [name, []]));
+const histLength = () => G.stat.t.length;
+function histPush(rec) {
+  const H = G.stat;
+  for (const [name, write] of HIST_COLS) H[name].push(write(rec[name]));
+  RES.forEach((r, i) => H[HIST_DELIV[i]].push(Math.round(rec.deliv[r])));
+  HIST_SCORE.forEach((name, i) => H[name].push(rec.score[i] == null ? -1 : rec.score[i]));
+  if (histLength() > limit('hist')) for (const name in H) H[name].shift();
+}
+/* relevé d'indice i sous la forme lue par le tableau de bord, ou undefined hors de l'historique */
+function histAt(i) {
+  const H = G.stat;
+  if (i < 0 || i >= histLength()) return undefined;
+  const rec = { deliv: {}, score: HIST_SCORE.map(name => (H[name][i] < 0 ? null : H[name][i])) };
+  for (const [name, , read] of HIST_COLS) rec[name] = read(H[name][i]);
+  RES.forEach((r, k) => (rec.deliv[r] = H[HIST_DELIV[k]][i]));
+  return rec;
+}
+/* tout l'historique, reconstruit une fois par cycle au plus */
+const histAll = () => cache('hist', () => Array.from({ length: histLength() }, (_, i) => histAt(i)));
+/* limites de mémoire de l'état, réglables par l'hôte : la page garde de longs historiques, la barre des courts */
+const LIMITES = { hist: 200 };
+const limit = key => (G.cfg && G.cfg[key]) || LIMITES[key];
+function setLimits(limits) {
+  G.cfg = { ...(G.cfg || {}), ...limits };
+}
+/* sauvegarde d'une version antérieure : historique en liste d'objets, converti en colonnes */
+function migrateState(g) {
+  if (!Array.isArray(g.stat)) return g;
+  const old = g.stat,
+    current = G;
+  G = g;
+  g.stat = newHistory();
+  for (const rec of old) histPush(rec);
+  G = current;
+  return g;
+}
 /* statistiques pour le tableau de bord */
 function stats() {
   const p = G.emp[0],
@@ -3547,8 +3604,7 @@ function stats() {
       : 1;
   const rec = {
     t: G.tick,
-    res: { ...p.res },
-    deliv: { ...p.stats.deliv },
+    deliv: p.stats.deliv,
     lost: p.stats.lost,
     lostU: p.stats.lostU,
     fresh: ages.length ? ages.reduce((a, b) => a + Math.min(b, 150), 0) / ages.length : 0,
@@ -3561,9 +3617,8 @@ function stats() {
     bn: Object.values(sx(p).bld).reduce((a, b) => a + b, 0),
     score: G.emp.map(e => (e.alive ? score(e) : null)),
   };
-  G.stat.push(rec);
-  if (G.stat.length > 200) G.stat.shift();
-  const old = G.stat[G.stat.length - 26];
+  histPush(rec);
+  const old = histAt(histLength() - 26);
   if (old && p.alive && (p.cd.crash || 0) <= G.tick && old.pow > 15 && rec.pow < old.pow * 0.6) {
     p.cd.crash = G.tick + 80;
     log(
@@ -3671,7 +3726,7 @@ function tick() {
 /* accès à l'état pour un hôte qui importe sim.js comme module ES (tests, portage sur la barre) */
 const getGame = () => G;
 function setGame(game) {
-  G = game;
+  G = migrateState(game);
   return G;
 }
 /*SIM-END*/
@@ -3724,6 +3779,10 @@ export {
   colonyLevel,
   popCap,
   NIVEAUX_COLONIE,
+  histAll,
+  histLength,
+  setLimits,
+  migrateState,
   sx,
 };
 /*EXPORTS-END*/
